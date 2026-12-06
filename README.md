@@ -151,6 +151,9 @@ In OBS Studio, right-click your Browser Source ➔ **Properties** ➔ **Custom C
   /* Overall overlay background opacity: 0.0 (transparent) to 1.0 (solid obsidian) */
   --overlay-opacity: 0.68;
 
+  /* Liquid glass optical refraction & caustic intensity: 0.0 (off) to 1.0 (full) */
+  --glass-refraction: 1;
+
   /* Optional VU meter mode: "auto" (real WASAPI FFT when bridge runs) | "real" | "simulated" */
   --vu-mode: "auto";
 }

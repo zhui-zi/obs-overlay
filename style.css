@@ -44,18 +44,33 @@
   --star-size: 26px; /* Unified icon dimension for all sparkle stars */
 
   /* Obsidian glass tokens */
+  --in-oklab: ;
+  --in-oklch: ;
   --overlay-opacity: 0.68; /* Adjustable overall bar transparency: 0.0 (transparent) ~ 1.0 (solid) */
+  --glass-refraction: 1;   /* Liquid glass refraction & caustic intensity: 0.0 ~ 1.0 */
   --bg-obsidian-translucent: rgba(10, 13, 18, var(--overlay-opacity, 0.68));
   --bg-bay-clean: transparent;
   --border-bay-clean: transparent;
   --divider-glow-mid: rgba(167, 139, 250, 0.45);
   --divider-glow-accent: rgba(96, 165, 250, 0.35);
   --divider-shadow: rgba(139, 92, 246, 0.42);
+  --caustic-c1: rgba(96, 165, 250, 0.44);
+  --caustic-c2: rgba(192, 132, 252, 0.38);
+  --caustic-c3: rgba(244, 114, 182, 0.34);
+  --refract-edge-a: rgba(125, 211, 252, 0.42);
+  --refract-edge-b: rgba(244, 114, 182, 0.34);
 
   /* Text tokens */
   --text-main: #f8fafc;
   --text-pure-white: #ffffff;
   --text-muted: #8b9bb4;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+    --in-oklch: in oklch;
+  }
 }
 
 * {
@@ -100,20 +115,186 @@ body {
   padding: 0 12px;
   gap: 0px;
 
-  background: var(--bg-obsidian-translucent);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  background:
+    linear-gradient(
+      180deg var(--in-oklab),
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.04) 28%,
+      rgba(255, 255, 255, 0) 56%,
+      rgba(148, 163, 184, 0.05) 100%
+    ),
+    var(--bg-obsidian-translucent);
+  backdrop-filter: blur(28px) saturate(195%) contrast(1.06) brightness(1.04);
+  -webkit-backdrop-filter: blur(28px) saturate(195%) contrast(1.06) brightness(1.04);
+  isolation: isolate;
 
   border-radius: 20px;
   box-shadow: 
-    0 16px 36px rgba(0, 0, 0, 0.7),
-    0 0 18px rgba(139, 92, 246, 0.7),
-    0 0 36px rgba(66, 133, 244, 0.5),
-    0 0 56px rgba(236, 72, 153, 0.35),
-    0 1px 0 rgba(255, 255, 255, 0.08) inset;
+    0 18px 40px rgba(0, 0, 0, 0.72),
+    0 4px 14px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(139, 92, 246, 0.65),
+    0 0 36px rgba(66, 133, 244, 0.48),
+    0 0 56px rgba(236, 72, 153, 0.32),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1.5px 0 rgba(196, 181, 253, 0.16);
 
   z-index: 100;
   overflow: visible;
+}
+
+/* ================= Liquid Glass Optical Refraction & Caustics ================= */
+.liquid-glass-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+  opacity: var(--glass-refraction, 1);
+}
+
+/* 1. SVG-Displaced Optical Caustic Light Field (refracts curved light bands through liquid glass) */
+.liquid-caustic-field {
+  position: absolute;
+  inset: -16px -40px;
+  background:
+    radial-gradient(ellipse 36% 145% at 16% 10%, var(--caustic-c1) 0%, transparent 66%),
+    radial-gradient(ellipse 32% 140% at 52% 96%, var(--caustic-c2) 0%, transparent 68%),
+    radial-gradient(ellipse 34% 145% at 86% 14%, var(--caustic-c3) 0%, transparent 66%),
+    linear-gradient(
+      105deg var(--in-oklab),
+      transparent 10%,
+      rgba(255, 255, 255, 0.11) 28%,
+      transparent 46%,
+      rgba(224, 242, 254, 0.1) 66%,
+      transparent 84%
+    );
+  filter: url(#liquid-glass-refract);
+  mix-blend-mode: screen;
+  opacity: 0.42;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .liquid-caustic-field {
+    animation: liquid-caustic-drift 14s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes liquid-caustic-drift {
+  0% {
+    transform: translate3d(-26px, -4px, 0) scale(1.02);
+  }
+  50% {
+    transform: translate3d(18px, 5px, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(34px, -3px, 0) scale(1.02);
+  }
+}
+
+/* 2. Curved Specular Dome Crown & Top/Bottom Fresnel Lens Catchlights */
+.liquid-specular-crown {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg var(--in-oklab),
+      transparent 2%,
+      rgba(255, 255, 255, 0.36) 14%,
+      rgba(240, 249, 255, 0.68) 42%,
+      rgba(255, 255, 255, 0.52) 66%,
+      rgba(255, 255, 255, 0.28) 88%,
+      transparent 98%
+    ) top center / 100% 1.5px no-repeat,
+    linear-gradient(
+      180deg var(--in-oklab),
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(224, 242, 254, 0.06) 24%,
+      transparent 48%
+    ),
+    linear-gradient(
+      90deg var(--in-oklab),
+      transparent 5%,
+      rgba(125, 211, 252, 0.22) 26%,
+      rgba(216, 180, 254, 0.26) 54%,
+      rgba(251, 113, 133, 0.22) 80%,
+      transparent 96%
+    ) bottom center / 100% 1.5px no-repeat;
+}
+
+/* 3. Chromatic Dispersion / Prismatic Bevel Refraction Ring (curved edge RGB split) */
+.liquid-prismatic-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 2.5px 1.5px 4px var(--refract-edge-a),
+    inset -2.5px -1.5px 4px var(--refract-edge-b),
+    inset 0 6px 14px rgba(255, 255, 255, 0.09),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.28),
+    inset 14px 0 18px -12px var(--refract-edge-a),
+    inset -14px 0 18px -12px var(--refract-edge-b);
+}
+
+/* 4. Slow Specular Glass Sheen Glide */
+.liquid-sheen-sweep {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 240px;
+  background: linear-gradient(
+    108deg var(--in-oklab),
+    transparent 0%,
+    rgba(255, 255, 255, 0.04) 30%,
+    rgba(240, 249, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0.04) 70%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  transform: translateX(-320px) skewX(-18deg);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .liquid-sheen-sweep {
+    animation: liquid-sheen-glide 13s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  }
+}
+
+@keyframes liquid-sheen-glide {
+  0%, 62% {
+    transform: translateX(-340px) skewX(-18deg);
+    opacity: 0;
+  }
+  66% {
+    opacity: 0.9;
+  }
+  92% {
+    opacity: 0.85;
+  }
+  98%, 100% {
+    transform: translateX(3500px) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* Micro Liquid Glass Specular Bevel on Pill Badges */
+.game-badge,
+.notice-badge,
+.music-badge {
+  background-image: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.04) 48%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.25),
+    0 2px 10px rgba(0, 0, 0, 0.22);
 }
 
 /* 3.5px Bold conic rim with vibrant multi-tier optical aura diffusion */
@@ -1996,23 +2177,38 @@ body.mode-full .festive-lights-rig {
   initial-value: 0px;
 }
 
-/* Subtle glowing vertical hairline dividers between sections (no inner box backgrounds) */
+/* Subtle glowing vertical hairline dividers & liquid glass tint overrides per theme */
 body.effect-newyear {
   --divider-glow-mid: rgba(251, 191, 36, 0.5);
   --divider-glow-accent: rgba(244, 63, 94, 0.42);
   --divider-shadow: rgba(245, 158, 11, 0.45);
+  --caustic-c1: rgba(251, 191, 36, 0.42);
+  --caustic-c2: rgba(244, 63, 94, 0.34);
+  --caustic-c3: rgba(253, 224, 71, 0.36);
+  --refract-edge-a: rgba(253, 224, 71, 0.42);
+  --refract-edge-b: rgba(244, 63, 94, 0.38);
 }
 
 body.effect-halloween {
   --divider-glow-mid: rgba(192, 132, 252, 0.48);
   --divider-glow-accent: rgba(249, 115, 22, 0.42);
   --divider-shadow: rgba(168, 85, 247, 0.45);
+  --caustic-c1: rgba(168, 85, 247, 0.42);
+  --caustic-c2: rgba(249, 115, 22, 0.36);
+  --caustic-c3: rgba(163, 230, 53, 0.24);
+  --refract-edge-a: rgba(192, 132, 252, 0.44);
+  --refract-edge-b: rgba(251, 146, 60, 0.38);
 }
 
 body.effect-romantic {
   --divider-glow-mid: rgba(251, 113, 133, 0.5);
   --divider-glow-accent: rgba(192, 132, 252, 0.42);
   --divider-shadow: rgba(244, 114, 182, 0.45);
+  --caustic-c1: rgba(253, 164, 175, 0.44);
+  --caustic-c2: rgba(244, 114, 182, 0.36);
+  --caustic-c3: rgba(192, 132, 252, 0.34);
+  --refract-edge-a: rgba(251, 207, 232, 0.48);
+  --refract-edge-b: rgba(192, 132, 252, 0.38);
 }
 
 /* Every non-leading bay owns its own left glowing divider, so hidden bays never leave double/orphan lines */
