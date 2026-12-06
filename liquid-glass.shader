@@ -7,13 +7,31 @@
 uniform int layout_preset<
 	string label = "布局模式 / Layout Preset";
 	string widget_type = "select";
-	int    option_0_value = 0;
-	string option_0_label = "轻量模式顶部胶囊 (Lite Top Capsule)";
-	int    option_1_value = 1;
-	string option_1_label = "全量模式底部栏 (Full Bottom Dock)";
-	int    option_2_value = 2;
-	string option_2_label = "整源裁剪模式 (Whole Source / Cropped Mirror)";
-> = 1;
+	int    option_0_value = 3;
+	string option_0_label = "自动完美匹配 Overlay (Auto-Sync)";
+	int    option_1_value = 0;
+	string option_1_label = "手动：轻量模式顶部胶囊 (Lite Top)";
+	int    option_2_value = 1;
+	string option_2_label = "手动：全量模式底部栏 (Full Dock)";
+	int    option_3_value = 2;
+	string option_3_label = "整源裁剪模式 (Whole Source)";
+> = 3;
+
+uniform float box_x<
+	string label = "自动同步中心 X / Auto Center X (4K px)";
+	string widget_type = "slider";
+	float minimum = 0.0;
+	float maximum = 3840.0;
+	float step = 1.0;
+> = 1920.0;
+
+uniform float box_y<
+	string label = "自动同步中心 Y / Auto Center Y (4K px)";
+	string widget_type = "slider";
+	float minimum = 0.0;
+	float maximum = 2160.0;
+	float step = 1.0;
+> = 72.0;
 
 uniform float bar_width<
 	string label = "胶囊宽度 / Capsule Width (4K px)";
@@ -175,7 +193,11 @@ float4 mainImage(VertData v_in) : TARGET
 	float2 boxCenter;
 	float radius = corner_radius;
 
-	if (layout_preset == 0) {
+	if (layout_preset == 3) {
+		// Auto-Sync Mode: driven pixel-accurately in real time by obs-ncm-bridge.lua
+		boxHalfSize = float2(bar_width * 0.5, bar_height * 0.5);
+		boxCenter = float2(box_x + offset_x, box_y + offset_y);
+	} else if (layout_preset == 0) {
 		// Lightweight Mode: centered top suspended capsule (default top margin 28px)
 		boxHalfSize = float2(bar_width * 0.5, bar_height * 0.5);
 		boxCenter = float2(1920.0 + offset_x, 28.0 + offset_y + boxHalfSize.y);

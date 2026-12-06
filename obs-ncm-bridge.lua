@@ -23,6 +23,11 @@ local bridge_state = {
   proc_handle = nil,
   ps1_path = nil,
   cfg_path = nil,
+  bounds_path = nil,
+  last_bounds_str = "",
+  last_bounds_apply_tick = 0,
+  shader_synced_logged = false,
+  timer_active = false,
 }
 
 -- Optional LuaJIT FFI for silent Win32 process creation (zero console flash)
@@ -140,6 +145,7 @@ local PS_BRIDGE_SCRIPT = [==[
 param(
   [int]$Port = 18630,
   [string]$ConfigPath = "",
+  [string]$BoundsPath = "",
   [int]$ParentPid = 0
 )
 
@@ -554,6 +560,8 @@ public class ObsNcmHttpServer {
     public string LyricsStatus = "idle";
     public long UpdatedAtMs = 0;
     public volatile bool ShutdownRequested = false;
+    public string BoundsFilePath = "";
+    private string _lastBoundsPayload = "";
 
     private static readonly double TickToMs = 1000.0 / Stopwatch.Frequency;
 
@@ -783,6 +791,25 @@ public class ObsNcmHttpServer {
                 body = "{\"ok\":true,\"enabled\":" + (Spectrum.Enabled ? "true" : "false")
                     + ",\"active\":" + (Spectrum.CaptureActive ? "true" : "false")
                     + ",\"bands\":" + Spectrum.FormatBandsArray() + "}";
+            } else if (path == "/overlay-bounds") {
+                double cx = 0, cy = 0, w = 0, h = 0, r = 20;
+                bool okCx = double.TryParse(req.QueryString["cx"] ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out cx);
+                bool okCy = double.TryParse(req.QueryString["cy"] ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out cy);
+                bool okW = double.TryParse(req.QueryString["w"] ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out w);
+                bool okH = double.TryParse(req.QueryString["h"] ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out h);
+                double.TryParse(req.QueryString["r"] ?? "20", NumberStyles.Float, CultureInfo.InvariantCulture, out r);
+                if (okCx && okCy && okW && okH && w > 10 && h > 10 && !string.IsNullOrEmpty(BoundsFilePath)) {
+                    string line = string.Format(CultureInfo.InvariantCulture, "{0:0.0},{1:0.0},{2:0.0},{3:0.0},{4:0.0}", cx, cy, w, h, r);
+                    lock (_lock) {
+                        if (line != _lastBoundsPayload) {
+                            _lastBoundsPayload = line;
+                            try { File.WriteAllText(BoundsFilePath, line, Encoding.ASCII); } catch {}
+                        }
+                    }
+                    body = "{\"ok\":true}";
+                } else {
+                    body = "{\"ok\":false,\"error\":\"invalid_bounds\"}";
+                }
             } else if (path == "/health") {
                 body = "{\"ok\":true,\"pid\":" + Process.GetCurrentProcess().Id + "}";
             } else if (path == "/control") {
@@ -1155,6 +1182,7 @@ function Fetch-NetEaseLyrics([string]$songId) {
 
 # Start HTTP server (try graceful shutdown of stale listener on same port first)
 $server = New-Object ObsNcmHttpServer
+$server.BoundsFilePath = $BoundsPath
 if (-not $server.Start($Port)) {
   try { Invoke-WebRequest -Uri "http://127.0.0.1:$Port/shutdown" -TimeoutSec 1 -UseBasicParsing | Out-Null } catch {}
   Start-Sleep -Milliseconds 350
@@ -1335,7 +1363,83 @@ try {
 }
 ]==]
 
+local function apply_bounds_to_source_filters(source, cx, cy, w, h, r)
+  if source == nil then return 0 end
+  local updated = 0
+  pcall(function()
+    obs.obs_source_enum_filters(source, function(parent, flt)
+      if flt == nil then return end
+      if obs.obs_source_get_id(flt) ~= "shader_filter" then return end
+      local s = obs.obs_source_get_settings(flt)
+      if s == nil then return end
+      local file_name = obs.obs_data_get_string(s, "shader_file_name") or ""
+      if string.find(string.lower(file_name), "liquid%-glass") then
+        obs.obs_data_set_double(s, "box_x", cx)
+        obs.obs_data_set_double(s, "box_y", cy)
+        obs.obs_data_set_double(s, "bar_width", w)
+        obs.obs_data_set_double(s, "bar_height", h)
+        obs.obs_data_set_double(s, "corner_radius", r)
+        obs.obs_source_update(flt, s)
+        updated = updated + 1
+      end
+      obs.obs_data_release(s)
+    end)
+  end)
+  return updated
+end
+
+local function sync_liquid_glass_bounds()
+  if not bridge_state.running or not bridge_state.bounds_path then return end
+  local f = io.open(bridge_state.bounds_path, "rb")
+  if not f then return end
+  local content = f:read("*a")
+  f:close()
+  if not content or content == "" then return end
+
+  bridge_state.last_bounds_apply_tick = bridge_state.last_bounds_apply_tick + 1
+  local force_rescan = (bridge_state.last_bounds_apply_tick % 75 == 0)
+  if content == bridge_state.last_bounds_str and not force_rescan then
+    return
+  end
+
+  local cx, cy, w, h, r = content:match("^([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+)")
+  cx, cy, w, h, r = tonumber(cx), tonumber(cy), tonumber(w), tonumber(h), tonumber(r)
+  if not (cx and cy and w and h and r) then return end
+
+  bridge_state.last_bounds_str = content
+  local total_updated = 0
+
+  local sources = obs.obs_enum_sources()
+  if sources ~= nil then
+    for _, src in ipairs(sources) do
+      total_updated = total_updated + apply_bounds_to_source_filters(src, cx, cy, w, h, r)
+    end
+    obs.source_list_release(sources)
+  end
+
+  local scenes = obs.obs_frontend_get_scenes()
+  if scenes ~= nil then
+    for _, scn in ipairs(scenes) do
+      total_updated = total_updated + apply_bounds_to_source_filters(scn, cx, cy, w, h, r)
+    end
+    obs.source_list_release(scenes)
+  end
+
+  if total_updated > 0 and not bridge_state.shader_synced_logged then
+    bridge_state.shader_synced_logged = true
+    obs.script_log(obs.LOG_INFO, string.format(
+      "[NCM Bridge] Auto-synced %d liquid-glass.shader filter(s) to overlay bounds (cx=%.1f, cy=%.1f, %.1fx%.1f, r=%.1f)",
+      total_updated, cx, cy, w, h, r
+    ))
+  end
+end
+
 local function stop_bridge()
+  if bridge_state.timer_active then
+    obs.timer_remove(sync_liquid_glass_bounds)
+    bridge_state.timer_active = false
+  end
+
   if bridge_state.port then
     write_config_file(bridge_state.port, true)
   end
@@ -1350,6 +1454,9 @@ local function stop_bridge()
 
   bridge_state.running = false
   bridge_state.port = nil
+  bridge_state.bounds_path = nil
+  bridge_state.last_bounds_str = ""
+  bridge_state.shader_synced_logged = false
 end
 
 local function start_bridge()
@@ -1360,6 +1467,7 @@ local function start_bridge()
   local temp_dir = get_temp_dir()
   local ps1_path = temp_dir .. "\\obs-ncm-bridge-" .. tostring(port) .. ".ps1"
   local cfg_path = write_config_file(port, false)
+  local bounds_path = temp_dir .. "\\obs-ncm-bounds-" .. tostring(port) .. ".txt"
 
   if not write_text_file(ps1_path, "\239\187\191" .. PS_BRIDGE_SCRIPT) then
     return
@@ -1367,6 +1475,7 @@ local function start_bridge()
 
   bridge_state.ps1_path = ps1_path
   bridge_state.cfg_path = cfg_path
+  bridge_state.bounds_path = bounds_path
   bridge_state.port = port
 
   local parent_pid = 0
@@ -1375,8 +1484,8 @@ local function start_bridge()
   end
 
   local cmd = string.format(
-    'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s" -Port %d -ConfigPath "%s" -ParentPid %d',
-    ps1_path, port, cfg_path, parent_pid
+    'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s" -Port %d -ConfigPath "%s" -BoundsPath "%s" -ParentPid %d',
+    ps1_path, port, cfg_path, bounds_path, parent_pid
   )
 
   if win32_ready then
@@ -1393,6 +1502,8 @@ local function start_bridge()
       ffi.C.CloseHandle(pi.hThread)
       bridge_state.proc_handle = pi.hProcess
       bridge_state.running = true
+      obs.timer_add(sync_liquid_glass_bounds, 40)
+      bridge_state.timer_active = true
       obs.script_log(obs.LOG_INFO, string.format("[NCM Bridge] Started on http://127.0.0.1:%d/now-playing (PID %d)", port, tonumber(pi.dwProcessId)))
     else
       obs.script_log(obs.LOG_ERROR, "[NCM Bridge] Failed to start hidden bridge process via CreateProcessW")
@@ -1401,6 +1512,8 @@ local function start_bridge()
     -- Non-FFI fallback
     os.execute('start "" /B ' .. cmd)
     bridge_state.running = true
+    obs.timer_add(sync_liquid_glass_bounds, 40)
+    bridge_state.timer_active = true
     obs.script_log(obs.LOG_INFO, string.format("[NCM Bridge] Started (fallback mode) on http://127.0.0.1:%d/now-playing", port))
   end
 end

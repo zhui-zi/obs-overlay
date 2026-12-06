@@ -1820,7 +1820,98 @@ function initMusicBridge() {
 
   pollOnce();
   initSpectrumStream();
+  initOverlayBoundsSync();
   setInterval(renderMusicLyricsTick, 100);
+}
+
+// Stream live pixel-exact .overlay-container geometry to obs-ncm-bridge.lua
+// so liquid-glass.shader auto-locks onto exact position, width, height & radius (even during animations)
+function initOverlayBoundsSync() {
+  const container = document.querySelector('.overlay-container');
+  if (!container) return;
+
+  let lastSentKey = '';
+  let lastSentAt = 0;
+  let rafTrackingUntil = 0;
+  let rafId = null;
+
+  function reportBounds(force = false) {
+    const now = performance.now();
+    if (!force && now - lastSentAt < 32) return;
+
+    const rect = container.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const bodyW = document.body.clientWidth || 3840;
+    const bodyH = document.body.clientHeight || 2160;
+    const scaleX = 3840 / bodyW;
+    const scaleY = 2160 / bodyH;
+
+    const w = rect.width * scaleX;
+    const h = rect.height * scaleY;
+    const cx = (rect.left + rect.width * 0.5) * scaleX;
+    const cy = (rect.top + rect.height * 0.5) * scaleY;
+    const cs = getComputedStyle(container);
+    const r = (parseFloat(cs.borderTopLeftRadius) || 20) * scaleX;
+
+    const key = `${cx.toFixed(1)},${cy.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)},${r.toFixed(1)}`;
+    if (!force && key === lastSentKey) return;
+
+    lastSentKey = key;
+    lastSentAt = now;
+
+    try {
+      const base = new URL(state.musicApi);
+      const url = `${base.origin}/overlay-bounds?cx=${cx.toFixed(1)}&cy=${cy.toFixed(1)}&w=${w.toFixed(1)}&h=${h.toFixed(1)}&r=${r.toFixed(1)}`;
+      fetch(url, { cache: 'no-store' }).catch(() => {});
+    } catch (e) {
+      // Ignore malformed API URL
+    }
+  }
+
+  function pumpTracking() {
+    reportBounds(false);
+    if (performance.now() < rafTrackingUntil) {
+      rafId = requestAnimationFrame(pumpTracking);
+    } else {
+      rafId = null;
+      reportBounds(false);
+    }
+  }
+
+  function trackForMs(durationMs) {
+    rafTrackingUntil = Math.max(rafTrackingUntil, performance.now() + durationMs);
+    if (!rafId) {
+      rafId = requestAnimationFrame(pumpTracking);
+    }
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      reportBounds(false);
+      trackForMs(250);
+    });
+    ro.observe(container);
+  }
+
+  const mo = new MutationObserver(() => {
+    trackForMs(750);
+  });
+  mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  container.addEventListener('transitionstart', () => trackForMs(750));
+  container.addEventListener('transitionend', () => reportBounds(false));
+
+  const musicPanel = document.getElementById('musicPanel');
+  if (musicPanel) {
+    musicPanel.addEventListener('transitionstart', () => trackForMs(750));
+    musicPanel.addEventListener('transitionend', () => reportBounds(false));
+  }
+
+  // Initial reports + lightweight periodic resync for newly added shader filters
+  setTimeout(() => reportBounds(true), 120);
+  setTimeout(() => reportBounds(true), 600);
+  setInterval(() => reportBounds(true), 3000);
 }
 
 // Persistent 30Hz SSE stream from obs-ncm-bridge.lua for real-time 12-band WASAPI FFT spectrum
