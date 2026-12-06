@@ -23,6 +23,11 @@
   * Continuous horizontal gradient across all 12 bars matching the outer frame (Cyan ➔ Lavender ➔ Rose ➔ Amber), eliminating single-bar isolated blocky colors.
   * Dual-layer vertical glass shine with floating crystal transient peak needles and gravitational falloff physics.
 
+* 🎵 **Zero-Dependency NetEase Cloud Music Now Playing & Optional Synced Lyrics**
+  * Displays currently playing **Song Name + Artist + Spinning Cover Art** from NetEase Cloud Music (even when minimized to the system tray) via a single built-in OBS Lua script (`obs-ncm-bridge.lua`) — **no external third-party software required**.
+  * Optional real-time synchronized lyrics (**Off**, **Single Line**, or **Bilingual Original + Translation**) fetched directly from NetEase Cloud Music LRC API with millisecond client-side clock interpolation.
+  * Adapts seamlessly to both **Lightweight Mode** (compact capsule beneath top HUD) and **Full Stage Mode** (docked flush at the bottom-left of the game viewport, leaving the left sidebar 100% clear).
+
 * 🎆 **Bespoke Full-Screen Festive Atmospheres**
   * Stages are custom-crafted across the entire 4K broadcast screen, with specialized layout geometry in Full Mode:
     * **Chinese New Year (`newyear`)**: Flanking grand red palace lanterns with gold tassels and auspicious clouds framing the top corners of the game viewport, plus shimmering gold foil dust.
@@ -129,6 +134,18 @@ In OBS Studio, right-click your Browser Source ➔ **Properties** ➔ **Custom C
 
   /* Notice marquee items separated by || */
   --notices: "没啥说的了，都来我家喝酒吧^^b";
+
+  /* NetEase Cloud Music Display: "auto" (show when playing) | "on" | "off" */
+  --music: "auto";
+
+  /* Synced Lyrics Display: "auto" (follow OBS script) | "single" | "bilingual" | "off" */
+  --music-lyrics: "auto";
+
+  /* Optional local bridge endpoint (default: native obs-ncm-bridge.lua; also supports OBS Tuna http://127.0.0.1:1608/) */
+  --music-api: "http://127.0.0.1:18630/now-playing";
+
+  /* Optional lyric timing offset in ms */
+  --music-offset: "0";
 }
 ```
 
@@ -147,6 +164,10 @@ Supported query keys:
 * `domain`: e.g. `keita.cc`
 * `title`: e.g. `【游戏】黑神话：悟空` (or `game`)
 * `notice`: `Notice+One||Notice+Two`
+* `music`: `auto` | `on` (`1`) | `off` (`0`)
+* `lyrics`: `auto` | `single` (`1`) | `bilingual` (`2`) | `off` (`0`)
+* `musicApi`: e.g. `http://127.0.0.1:18630/now-playing`
+* `musicOffset`: integer offset in milliseconds (e.g. `-300` or `500`)
 
 ---
 
@@ -181,6 +202,23 @@ Open [`controller.html`](file:///C:/Users/keita/.gemini/antigravity/scratch/obs-
 5. Recommended settings:
    * Check **Shutdown source when not visible**.
    * Check **Refresh browser when scene becomes active**.
+
+---
+
+## 🎵 NetEase Cloud Music Setup (Zero Extra Software)
+
+Because OBS Browser Sources run in a sandboxed Chromium environment, a webpage alone cannot read Windows system media state. To avoid installing any third-party apps, this repository includes a single self-contained native OBS Studio Lua script: [`obs-ncm-bridge.lua`](obs-ncm-bridge.lua).
+
+1. In OBS Studio, open **Tools ➔ Scripts** (`工具 ➔ 脚本`).
+2. Click **`+`** and add `obs-ncm-bridge.lua` from this repository.
+3. Configure directly inside OBS Script Properties:
+   * **Enable Bridge**: Starts automatically with OBS and terminates cleanly when OBS closes (no console window, no background processes left behind).
+   * **Lyrics Display**: Choose **Off**, **Single Line**, or **Bilingual (Original + Translation)**.
+   * **Lyric Offset (ms)**: Fine-tune lyric timing from `-5000ms` to `+5000ms`.
+   * **NetEase Only**: Monitors `cloudmusic.exe` via Windows SMTC (works even when NetEase Cloud Music is minimized to the tray). Uncheck to monitor any Windows SMTC player.
+4. Keep your Browser Source pointing to `https://obs.keita.cc/` or local `index.html` — it automatically connects to `http://127.0.0.1:18630/now-playing` and reveals the Music Capsule whenever a song plays.
+
+> **Sync Note**: NetEase Cloud Music 3.x does not publish seek timestamps to Windows SMTC. Lyric timing automatically locks to `00:00` on every track change (and handles pause/resume and single-track repeat). If you launch OBS mid-song, either wait for the next track or click **Reset Lyric Clock (00:00)** in OBS Scripts or the Quick Drawer (`C`).
 
 ---
 

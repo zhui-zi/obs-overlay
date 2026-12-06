@@ -20,6 +20,11 @@
         <stop offset="70%" stop-color="#d96570" />
         <stop offset="100%" stop-color="#f59e0b" />
       </linearGradient>
+      <linearGradient id="music-accent-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#fb7185" />
+        <stop offset="50%" stop-color="#c084fc" />
+        <stop offset="100%" stop-color="#60a5fa" />
+      </linearGradient>
     </defs>
   </svg>
 
@@ -324,6 +329,46 @@
     </div>
   </header>
 
+  <!-- NetEase Cloud Music Now Playing & Optional Synced Lyrics Capsule -->
+  <section class="music-island" id="musicIsland" hidden aria-label="Now Playing">
+    <div class="music-cover-bay">
+      <div class="music-disc-shell" id="musicDiscShell">
+        <img class="music-cover-img" id="musicCoverImg" alt="" decoding="async" hidden>
+        <div class="music-note-fallback" id="musicNoteFallback" aria-hidden="true">
+          <svg class="music-note-svg" viewBox="0 0 24 24" fill="none">
+            <path d="M9 18V6.2a1 1 0 0 1 .76-.97l9-2.25A1 1 0 0 1 20 3.95V15" stroke="url(#music-accent-gradient)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="6.5" cy="18" r="2.75" fill="url(#music-accent-gradient)"/>
+            <circle cx="17.5" cy="15.5" r="2.75" fill="url(#music-accent-gradient)"/>
+          </svg>
+        </div>
+        <span class="music-status-dot" id="musicStatusDot" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <div class="music-info-bay">
+      <div class="music-track-row">
+        <span class="music-badge" id="musicBadge">
+          <span class="music-eq-mini" aria-hidden="true">
+            <span class="music-eq-bar"></span>
+            <span class="music-eq-bar"></span>
+            <span class="music-eq-bar"></span>
+          </span>
+          <span class="music-badge-label" id="musicBadgeLabel">网易云</span>
+        </span>
+        <div class="music-track-text" id="musicTrackText">
+          <span class="music-title-text" id="musicTitle"></span>
+          <span class="music-artist-sep" id="musicArtistSep" aria-hidden="true">—</span>
+          <span class="music-artist-text" id="musicArtist"></span>
+        </div>
+      </div>
+
+      <div class="music-lyrics-row" id="musicLyricsRow" hidden>
+        <span class="music-lyric-line" id="musicLyricLine"></span>
+        <span class="music-lyric-trans" id="musicLyricTrans" hidden></span>
+      </div>
+    </div>
+  </section>
+
   <!-- In-browser Quick Settings Drawer (Toggle with 'C') -->
   <div class="quick-drawer" id="quickDrawer">
     <h3>✨ Gemini Aura Settings <span style="font-size:14px; color:#94a3b8;">(Press C to toggle)</span></h3>
@@ -358,7 +403,36 @@
         <option value="romantic">🌸 Romantic Sakura (Blooming Cherry Branches & Hanafubuki Petal Storm)</option>
       </select>
     </label>
+    <div class="drawer-row-two">
+      <label>
+        Music Display:
+        <select id="inputMusic">
+          <option value="auto">Auto (Show When Playing)</option>
+          <option value="off">Off (Hidden)</option>
+        </select>
+      </label>
+      <label>
+        Synced Lyrics:
+        <select id="inputLyrics">
+          <option value="auto">Follow OBS Script</option>
+          <option value="single">On (Single Line)</option>
+          <option value="bilingual">On (Original + Translation)</option>
+          <option value="off">Off (Song &amp; Artist Only)</option>
+        </select>
+      </label>
+    </div>
+    <div class="drawer-row-two">
+      <label>
+        Bridge Endpoint:
+        <input type="text" id="inputMusicApi" placeholder="http://127.0.0.1:18630/now-playing">
+      </label>
+      <label>
+        Lyric Offset (ms):
+        <input type="number" id="inputMusicOffset" step="100" value="0">
+      </label>
+    </div>
     <div class="drawer-actions">
+      <button type="button" id="btnDrawerSyncLyrics">Sync Lyrics 00:00</button>
       <button class="btn-primary" id="btnDrawerApply">Apply</button>
       <button id="btnDrawerClose">Close</button>
     </div>

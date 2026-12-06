@@ -83,6 +83,24 @@
       margin-bottom: 20px;
     }
 
+    .form-grid-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      flex: 0 0 auto;
+    }
+
+    .btn-secondary:hover {
+      border-color: #9b72cb;
+      background: rgba(155, 114, 203, 0.18);
+    }
+
     label {
       display: block;
       font-size: 14px;
@@ -313,7 +331,55 @@
         </select>
       </div>
 
+      <div class="form-group form-grid-two">
+        <div>
+          <label>NetEase Music Display</label>
+          <select id="ctrlMusicMode">
+            <option value="auto">Auto (Show When Playing)</option>
+            <option value="off">Off (Hidden)</option>
+          </select>
+        </div>
+        <div>
+          <label>Synced Lyrics Display</label>
+          <select id="ctrlLyricsMode">
+            <option value="auto">Follow OBS Script</option>
+            <option value="single">On (Single Line)</option>
+            <option value="bilingual">On (Original + Translation)</option>
+            <option value="off">Off (Song &amp; Artist Only)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group form-grid-two">
+        <div>
+          <label>Music Bridge API URL</label>
+          <input type="text" id="ctrlMusicApi" value="http://127.0.0.1:18630/now-playing">
+        </div>
+        <div>
+          <label>Lyric Timing Offset (ms)</label>
+          <input type="number" id="ctrlMusicOffset" step="100" value="0">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Optional Music Preview Override (Leave Empty for Live NetEase Sync)</label>
+        <div class="form-grid-two">
+          <input type="text" id="ctrlPreviewSong" placeholder="Song title (e.g. Where Is My Mind)">
+          <input type="text" id="ctrlPreviewArtist" placeholder="Artist (e.g. Pixies)">
+        </div>
+        <div class="form-grid-two" style="margin-top: 10px;">
+          <input type="text" id="ctrlPreviewLyric" placeholder="Sample lyric line (optional)">
+          <input type="text" id="ctrlPreviewTrans" placeholder="Translated lyric (optional)">
+        </div>
+        <div class="quick-preset-chips">
+          <span class="preset-chip" onclick="fillMusicPreview('晴天', '周杰伦', '刮风这天 我试过握着你手', '')">🎵 预览中文歌+歌词</span>
+          <span class="preset-chip" onclick="fillMusicPreview('Where Is My Mind', 'Pixies', 'With your feet on the air and your head on the ground', '脚踏虚空 头枕大地')">🎵 预览双语歌词</span>
+          <span class="preset-chip" onclick="fillMusicPreview('', '', '', '')">🔄 恢复网易云实时监听</span>
+        </div>
+      </div>
+
       <div class="button-row">
+        <button type="button" class="btn-secondary" id="btnSyncLyrics">⏱ Sync Lyrics 00:00</button>
         <button type="submit" class="btn-submit">🚀 Sync to 4K OBS Canvas</button>
       </div>
 
@@ -351,6 +417,18 @@
       }
     }
 
+    function fillMusicPreview(song, artist, lyric, trans) {
+      document.getElementById('ctrlPreviewSong').value = song;
+      document.getElementById('ctrlPreviewArtist').value = artist;
+      document.getElementById('ctrlPreviewLyric').value = lyric;
+      document.getElementById('ctrlPreviewTrans').value = trans;
+    }
+
+    document.getElementById('btnSyncLyrics').addEventListener('click', () => {
+      channel.postMessage({ musicControlAction: 'reset' });
+      showToast('⏱ Sent Lyric Clock Reset (00:00)');
+    });
+
     document.getElementById('controlForm').addEventListener('submit', (e) => {
       e.preventDefault();
       
@@ -360,6 +438,14 @@
       const themeEffect = document.getElementById('ctrlEffect').value;
       const layoutMode = document.getElementById('ctrlMode').value;
       const sceneName = document.getElementById('ctrlScene').value.trim();
+      const musicMode = document.getElementById('ctrlMusicMode').value;
+      const lyricsPreference = document.getElementById('ctrlLyricsMode').value;
+      const musicApi = document.getElementById('ctrlMusicApi').value.trim();
+      const musicOffsetMs = parseInt(document.getElementById('ctrlMusicOffset').value, 10) || 0;
+      const previewSong = document.getElementById('ctrlPreviewSong').value.trim();
+      const previewArtist = document.getElementById('ctrlPreviewArtist').value.trim();
+      const previewLyric = document.getElementById('ctrlPreviewLyric').value.trim();
+      const previewTrans = document.getElementById('ctrlPreviewTrans').value.trim();
       const notices = rawNotices
         .split(/\r?\n|\|\|/)
         .map(s => s.trim())
@@ -371,7 +457,18 @@
         notices,
         themeEffect,
         layoutMode,
-        sceneName
+        sceneName,
+        musicMode,
+        lyricsPreference,
+        musicApi,
+        musicOffsetMs,
+        musicPreview: previewSong ? {
+          title: previewSong,
+          artist: previewArtist,
+          lyric: previewLyric,
+          trans: previewTrans,
+          status: 'playing'
+        } : null
       });
 
       showToast('✔ Synchronized to OBS canvas');
