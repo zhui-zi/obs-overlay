@@ -1650,9 +1650,9 @@ body.mode-full .overlay-container::before {
 /* 1. Notice Panel: Compact vertical padding with bold typography */
 body.mode-full .notice-panel {
   order: 1;
-  width: 1040px;
-  max-width: 1040px;
-  flex: 0 1 1040px;
+  width: 860px;
+  max-width: 860px;
+  flex: 0 1 860px;
   height: 88px;
   border-radius: 18px;
   padding: 0 18px;
@@ -2072,11 +2072,11 @@ body:not(.mode-full) .time-panel { order: 5; }
 }
 
 body:not(.mode-full) .overlay-container {
-  width: 2120px;
+  width: 1960px;
 }
 
 body:not(.mode-full).music-active .overlay-container {
-  width: 2510px;
+  width: 2360px;
 }
 
 /* Unified Music Section: [🎵 音乐] [💿 Cover] [Song/Lyrics] [6-Band VU Spectrum] */
@@ -2655,9 +2655,9 @@ body.mode-full .music-lyric-trans {
 
 /* Rebalance Notice & Game widths inside the unified 3388px Bottom Dock Bar while Music is playing */
 body.mode-full.music-active .notice-panel {
-  width: 920px;
-  max-width: 920px;
-  flex: 0 1 920px;
+  width: 740px;
+  max-width: 740px;
+  flex: 0 1 740px;
 }
 
 body.mode-full.music-active .game-panel {
