@@ -77,25 +77,25 @@ uniform float refraction_strength<
 	string label = "折射强度 / Refraction Strength (px)";
 	string widget_type = "slider";
 	float minimum = 0.0;
-	float maximum = 120.0;
-	float step = 0.5;
-> = 32.0;
+	float maximum = 160.0;
+	float step = 1.0;
+> = 58.0;
 
 uniform float bevel_thickness<
 	string label = "玻璃曲边宽度 / Lens Bevel Thickness (px)";
 	string widget_type = "slider";
-	float minimum = 4.0;
-	float maximum = 80.0;
+	float minimum = 6.0;
+	float maximum = 90.0;
 	float step = 1.0;
-> = 28.0;
+> = 34.0;
 
 uniform float chromatic_dispersion<
 	string label = "棱镜色散 / Chromatic Dispersion RGB (px)";
 	string widget_type = "slider";
 	float minimum = 0.0;
-	float maximum = 30.0;
-	float step = 0.25;
-> = 7.0;
+	float maximum = 45.0;
+	float step = 0.5;
+> = 14.0;
 
 uniform float blur_radius<
 	string label = "毛玻璃模糊 / Frosted Blur Radius (px)";
@@ -103,31 +103,31 @@ uniform float blur_radius<
 	float minimum = 0.0;
 	float maximum = 36.0;
 	float step = 0.5;
-> = 9.0;
+> = 7.0;
 
 uniform float glass_saturation<
 	string label = "玻璃色彩通透度 / Color Vibrancy";
 	string widget_type = "slider";
 	float minimum = 0.5;
-	float maximum = 2.0;
+	float maximum = 2.2;
 	float step = 0.02;
-> = 1.30;
+> = 1.42;
 
 uniform float edge_specular<
 	string label = "边缘菲涅尔高光 / Fresnel Edge Glint";
 	string widget_type = "slider";
 	float minimum = 0.0;
-	float maximum = 0.5;
+	float maximum = 0.8;
 	float step = 0.01;
-> = 0.12;
+> = 0.22;
 
 uniform float liquid_ripple<
 	string label = "液态微波动 / Subtle Liquid Ripple";
 	string widget_type = "slider";
 	float minimum = 0.0;
-	float maximum = 8.0;
+	float maximum = 12.0;
 	float step = 0.2;
-> = 1.6;
+> = 2.4;
 
 uniform bool mask_only<
 	string label = "胶囊外透明 / Transparent Outside (Source Mirror)";
@@ -233,43 +233,56 @@ float4 mainImage(VertData v_in) : TARGET
 
 	// Subtle organic liquid glass surface undulation
 	float2 ripplePx = float2(
-		sin(p.y * 0.035 + elapsed_time * 0.9) * liquid_ripple,
-		cos(p.x * 0.012 + elapsed_time * 0.7) * liquid_ripple
+		sin(p.y * 0.042 + elapsed_time * 0.95) * liquid_ripple,
+		cos(p.x * 0.016 + elapsed_time * 0.75) * liquid_ripple
 	);
 
-	// Curved convex lens Snell refraction + subtle magnification pull across the slab
-	float lensCurve = pow(edgeT, 2.0);
+	// True spherical-cap Snell refraction: steep optical bending around curved bevel + subtle dome magnification
+	float slope = edgeT / sqrt(max(0.10, 1.0 - edgeT * edgeT * 0.88));
+	float lensCurve = saturate(slope * 0.36) * (0.45 + 0.55 * edgeT);
 	float2 invRef = 1.0 / refSize;
-	float2 centerPull = (local / max(boxHalfSize, float2(1.0, 1.0))) * (refraction_strength * 0.09);
+	float2 centerPull = (local / max(boxHalfSize, float2(1.0, 1.0))) * (refraction_strength * 0.16);
 	float2 refractUvOffset = (-n * (lensCurve * refraction_strength) - centerPull + ripplePx) * invRef;
 
-	// Chromatic dispersion (prism R/G/B wavelength split along the curved rim)
-	float dispCurve = pow(edgeT, 1.6);
+	// Strong optical prism dispersion along the curved bevel (R/G/B bend at distinct angles)
+	float dispCurve = pow(edgeT, 1.35);
 	float2 dispUvOffset = (-n * (dispCurve * chromatic_dispersion)) * invRef;
 
 	float2 uvG = uv + refractUvOffset;
 	float2 uvR = uvG + dispUvOffset;
 	float2 uvB = uvG - dispUvOffset;
-	float2 blurStepUv = float2(blur_radius, blur_radius) * invRef;
+
+	// Key Liquid Glass secret: keep the curved refraction rim optically crisp while frosting the flat interior
+	float rimClarity = 1.0 - 0.76 * pow(edgeT, 1.15);
+	float2 blurStepUv = float2(blur_radius, blur_radius) * rimClarity * invRef;
 
 	float3 colG = sampleFrosted(uvG, blurStepUv);
 	float3 glassRgb;
 	if (chromatic_dispersion > 0.05 && dispCurve > 0.01) {
-		float3 colR = sampleFrosted(uvR, blurStepUv * 0.85);
-		float3 colB = sampleFrosted(uvB, blurStepUv * 0.85);
+		float3 colR = sampleFrosted(uvR, blurStepUv * 0.55);
+		float3 colB = sampleFrosted(uvB, blurStepUv * 0.55);
 		glassRgb = float3(colR.r, colG.g, colB.b);
 	} else {
 		glassRgb = colG;
 	}
 
-	// Optical vibrancy boost (rich refracted colors without white milky haze)
+	// Multiplicative caustic light focusing along the curved meniscus (amplifies real background colors, zero white haze)
+	float causticBand = sin(edgeT * 3.14159265) * pow(edgeT, 0.75);
+	float topBias = saturate(0.62 - n.y * 0.38);
+	glassRgb = saturate(glassRgb * (1.0 + causticBand * 0.34 * topBias));
+
+	// Optical vibrancy boost (rich refracted colors like thick crystal)
 	float luma = dot(glassRgb, float3(0.2126, 0.7152, 0.0722));
 	glassRgb = saturate(lerp(float3(luma, luma, luma), glassRgb, glass_saturation));
 
-	// Crisp Fresnel edge catchlight along curved upper/side bevel
-	float topLight = saturate(0.55 - n.y * 0.45);
-	float fresnel = pow(edgeT, 4.0) * edge_specular * topLight;
-	glassRgb = saturate(glassRgb + float3(fresnel * 0.9, fresnel * 0.96, fresnel * 1.05));
+	// Razor-sharp Fresnel glass rim specular reflection on the outermost curve (no milky wash)
+	float fresnel = pow(edgeT, 5.5) * edge_specular * saturate(0.55 - n.y * 0.45);
+	float bottomBounce = pow(edgeT, 4.5) * (edge_specular * 0.45) * saturate(0.25 + n.y * 0.75);
+	glassRgb = saturate(
+		glassRgb
+		+ float3(fresnel * 0.95, fresnel * 0.98, fresnel * 1.06)
+		+ float3(bottomBounce * 0.72, bottomBounce * 0.88, bottomBounce * 1.12)
+	);
 
 	if (mask_only) {
 		return float4(glassRgb, aa);
