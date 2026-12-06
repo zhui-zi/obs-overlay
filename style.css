@@ -2066,9 +2066,9 @@ body:not(.mode-full) .game-panel { order: 3; }
 body:not(.mode-full) .notice-panel { order: 4; }
 body:not(.mode-full) .time-panel { order: 5; }
 
-/* Smoothly widen Lightweight top capsule when Music Bay is active */
+/* Smoothly widen Lightweight top capsule in lockstep with the 2-phase Music Bay curtain */
 .overlay-container {
-  transition: width 0.48s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+  transition: width 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s, background-color 0.25s ease;
 }
 
 body:not(.mode-full) .overlay-container {
@@ -2077,68 +2077,88 @@ body:not(.mode-full) .overlay-container {
 
 body:not(.mode-full).music-active .overlay-container {
   width: 2360px;
+  transition: width 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s, background-color 0.25s ease;
 }
 
-/* Unified Music Section: [🎵 音乐] [💿 Cover] [Song/Lyrics] [6-Band VU Spectrum] */
+/* Unified Music Section: 2-phase liquid curtain (never squashes inner content, zero display:none snap) */
 .music-panel {
-  flex: 0 0 540px;
-  width: 540px;
-  max-width: 540px;
+  --music-w: 560px;
+  flex: 0 0 0px;
+  width: 0px;
+  max-width: 0px;
   min-inline-size: 0;
   height: 70px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 18px;
+  padding: 0;
   background: transparent;
   border-radius: 0;
   border: none;
   box-shadow: none;
   overflow: hidden;
-  opacity: 1;
-  transform: scale(1);
+  visibility: hidden;
+  pointer-events: none;
+  /* Closing phase: wait 80ms while inner content dissolves out, then glide shut smoothly */
   transition:
-    display 0.48s,
-    opacity 0.34s ease,
-    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    flex-basis 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    max-width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    padding-inline 0.48s cubic-bezier(0.22, 1, 0.36, 1);
-  transition-behavior: allow-discrete;
+    width 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s,
+    flex-basis 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s,
+    max-width 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s,
+    visibility 0s linear 0.62s;
 }
 
-.music-panel.has-lyrics {
-  flex: 0 0 570px;
-  width: 570px;
-  max-width: 570px;
-}
-
-.music-panel:where([hidden], [data-closing]),
-.music-panel.has-lyrics:where([hidden], [data-closing]),
-body.mode-full .music-panel:where([hidden], [data-closing]),
-body.mode-full .music-panel.has-lyrics:where([hidden], [data-closing]) {
+.music-panel::before {
   opacity: 0;
-  transform: scale(0.95);
-  flex-basis: 0px;
-  width: 0px;
-  max-width: 0px;
-  padding-inline: 0px;
+  transition: opacity 0.26s ease 0s;
 }
 
-.music-panel[hidden] {
-  display: none;
+.music-panel.is-open {
+  flex: 0 0 var(--music-w);
+  width: var(--music-w);
+  max-width: var(--music-w);
+  visibility: visible;
+  pointer-events: auto;
+  /* Opening phase: curtain glides open immediately */
+  transition:
+    width 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    flex-basis 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    max-width 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    visibility 0s linear 0s;
 }
 
-@starting-style {
-  .music-panel {
-    opacity: 0;
-    transform: scale(0.95);
-    flex-basis: 0px;
-    width: 0px;
-    max-width: 0px;
-    padding-inline: 0px;
-  }
+.music-panel.is-open::before {
+  opacity: 0.9;
+  transition: opacity 0.38s ease 0.14s;
+}
+
+/* Fixed-width inner stage: holds exact layout so badge/cover/lyrics/VU never crush or shear */
+.music-panel-inner {
+  flex: 0 0 var(--music-w);
+  width: var(--music-w);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px;
+  opacity: 0;
+  transform: translateX(-14px) scale(0.97);
+  filter: blur(5px);
+  will-change: opacity, transform, filter;
+  /* Closing phase: content dissolves smoothly BEFORE the curtain closes */
+  transition:
+    opacity 0.22s ease-in 0s,
+    transform 0.26s cubic-bezier(0.4, 0, 1, 1) 0s,
+    filter 0.22s ease-in 0s;
+}
+
+.music-panel.is-open .music-panel-inner {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  filter: blur(0px);
+  /* Opening phase: materializes cleanly as the bay opens */
+  transition:
+    opacity 0.4s ease-out 0.14s,
+    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.12s,
+    filter 0.38s ease-out 0.14s;
 }
 
 /* Rose Crimson Pill Badge — matches .game-badge & .notice-badge pixel-for-pixel */
@@ -2560,26 +2580,27 @@ body.mode-full .music-panel.has-lyrics:where([hidden], [data-closing]) {
 /* Visual order: Notice (1) | Game (2) | Brand (3) | Unified Music+Cover+Lyrics+VU (4) | Clock (5) */
 body.mode-full .notice-panel {
   transition:
-    width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    max-width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    flex-basis 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    width 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s,
+    max-width 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s,
+    flex-basis 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
+}
+
+body.mode-full.music-active .notice-panel {
+  transition:
+    width 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    max-width 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    flex-basis 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s;
 }
 
 body.mode-full .music-panel {
+  --music-w: 640px;
   order: 4;
-  flex: 0 0 604px;
-  width: 604px;
-  max-width: 604px;
   height: 88px;
-  gap: 14px;
-  padding: 0 22px;
-  border-radius: 0;
 }
 
-body.mode-full .music-panel.has-lyrics {
-  flex: 0 0 654px;
-  width: 654px;
-  max-width: 654px;
+body.mode-full .music-panel-inner {
+  gap: 14px;
+  padding: 0 22px;
 }
 
 body.mode-full .music-badge {
@@ -2671,22 +2692,21 @@ body.mode-full.music-active .game-panel {
   }
 
   .music-panel,
+  .music-panel-inner,
   .music-lyrics-row {
     transform: none;
     translate: none;
-    transition-duration: 0.1s;
+    filter: none;
+    transition-duration: 0.12s;
+    transition-delay: 0s;
   }
 
-  .music-panel:where([hidden], [data-closing]),
   .music-lyrics-row:where([hidden], [data-closing]) {
-    transform: none;
     translate: none;
   }
 
   @starting-style {
-    .music-panel,
     .music-lyrics-row {
-      transform: none;
       translate: none;
     }
   }

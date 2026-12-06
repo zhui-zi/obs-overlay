@@ -1532,9 +1532,14 @@ function renderMusicLyricsTick() {
   const lyricTransEl = document.getElementById('musicLyricTrans');
   if (!panel || !lyricsRow || !lyricLineEl || !lyricTransEl) return;
 
+  // Keep current layout frozen intact while closing so lyrics never jump before the bay dissolves
+  if (!panel.classList.contains('is-open')) return;
+
   const isPlaying = m.active && Boolean(m.title) && m.status === 'playing';
+  if (!isPlaying && !m.manualOverride) return;
+
   const effectiveMode = getEffectiveLyricsMode();
-  const shouldShowLyrics = state.musicMode !== 'off' && isPlaying && effectiveMode !== 'off';
+  const shouldShowLyrics = state.musicMode !== 'off' && effectiveMode !== 'off';
 
   if (!shouldShowLyrics) {
     panel.classList.remove('has-lyrics');
@@ -1620,6 +1625,18 @@ let lastRenderedTrackKey = '';
 let lastRenderedCoverUrl = '';
 let musicHideTimer = null;
 
+function openMusicPanel(panel) {
+  panel.setAttribute('aria-hidden', 'false');
+  panel.classList.add('is-open', 'is-playing');
+  document.body.classList.add('music-active');
+}
+
+function closeMusicPanel(panel) {
+  panel.setAttribute('aria-hidden', 'true');
+  panel.classList.remove('is-open', 'is-playing');
+  document.body.classList.remove('music-active');
+}
+
 function renderMusicIsland() {
   const panel = document.getElementById('musicPanel');
   if (!panel) return;
@@ -1631,21 +1648,17 @@ function renderMusicIsland() {
   if (!shouldBeVisible) {
     if (state.musicMode === 'off') {
       if (musicHideTimer) { clearTimeout(musicHideTimer); musicHideTimer = null; }
-      document.body.classList.remove('music-active');
-      panel.classList.remove('is-playing');
       lastRenderedTrackKey = '';
-      hideAnimatedElement(panel);
+      closeMusicPanel(panel);
       return;
     }
-    if (!panel.hidden && !musicHideTimer) {
+    if (panel.classList.contains('is-open') && !musicHideTimer) {
       musicHideTimer = setTimeout(() => {
         musicHideTimer = null;
         const stillStopped = !(state.musicMode !== 'off' && state.music.active && Boolean(state.music.title) && state.music.status === 'playing');
         if (stillStopped) {
-          document.body.classList.remove('music-active');
-          panel.classList.remove('is-playing');
           lastRenderedTrackKey = '';
-          hideAnimatedElement(panel);
+          closeMusicPanel(panel);
         }
       }, 650);
     }
@@ -1657,9 +1670,7 @@ function renderMusicIsland() {
     musicHideTimer = null;
   }
 
-  document.body.classList.add('music-active');
-  panel.classList.add('is-playing');
-  showAnimatedElement(panel);
+  openMusicPanel(panel);
 
   const titleEl = document.getElementById('musicTitle');
   const artistEl = document.getElementById('musicArtist');
