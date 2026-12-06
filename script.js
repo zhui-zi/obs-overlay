@@ -295,6 +295,7 @@ function initUrlParams() {
     state.music.status = 'playing';
     state.music.title = params.get('song').trim();
     state.music.artist = (params.get('artist') || '').trim();
+    state.music.coverUrl = (params.get('cover') || '').trim();
     state.music.manualLyric = (params.get('lyric') || '').trim();
     state.music.manualTrans = (params.get('lyricTrans') || '').trim();
   }
@@ -1332,34 +1333,68 @@ async function hideAnimatedElement(el) {
   }
 }
 
-let musicTruncObserver = null;
-const supportsScrollTimeline = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
-  ? CSS.supports('animation-timeline', 'scroll()')
-  : false;
+let musicScrollObserver = null;
 
-function refreshMusicTruncationFlags() {
-  if (supportsScrollTimeline) return;
-  const targets = [
-    document.getElementById('musicTrackText'),
-    document.getElementById('musicLyricLine')
-  ];
-  for (const el of targets) {
-    if (!el) continue;
-    el.classList.toggle('truncated', el.scrollWidth > el.clientWidth + 1);
+function applyOverflowScroll(viewportEl, innerEl, speedPxPerSec, preferredDurationSec, forceRestart) {
+  if (!viewportEl || !innerEl) return;
+  const viewW = viewportEl.clientWidth;
+  const contentW = innerEl.scrollWidth;
+  if (viewW <= 0) return;
+
+  const overflow = Math.ceil(contentW - viewW);
+  if (overflow > 3) {
+    const dist = overflow + 10;
+    // Account for 14% lead-in hold + 68% active pan + 18% tail hold
+    const naturalDur = Math.max(3.0, Math.min(12.0, (dist / speedPxPerSec) / 0.68));
+    const dur = preferredDurationSec
+      ? Math.max(2.6, Math.min(naturalDur, preferredDurationSec))
+      : naturalDur;
+
+    innerEl.style.setProperty('--scroll-dist', `-${dist}px`);
+    innerEl.style.setProperty('--scroll-duration', `${dur.toFixed(2)}s`);
+
+    if (forceRestart && viewportEl.classList.contains('is-scrolling')) {
+      viewportEl.classList.remove('is-scrolling');
+      void innerEl.offsetWidth;
+    }
+    viewportEl.classList.add('is-scrolling');
+  } else {
+    viewportEl.classList.remove('is-scrolling');
+    innerEl.style.removeProperty('--scroll-dist');
+    innerEl.style.removeProperty('--scroll-duration');
   }
 }
 
-function initMusicTruncationObserver() {
-  if (supportsScrollTimeline || typeof ResizeObserver === 'undefined') return;
-  musicTruncObserver = new ResizeObserver((entries) => {
-    for (const { target } of entries) {
-      target.classList.toggle('truncated', target.scrollWidth > target.clientWidth + 1);
-    }
+let lastLyricSlotDurationSec = null;
+
+function refreshMusicScrollStates(restartTrack = false, restartLyric = false) {
+  requestAnimationFrame(() => {
+    applyOverflowScroll(
+      document.getElementById('musicTrackViewport'),
+      document.getElementById('musicTrackText'),
+      52,
+      null,
+      restartTrack
+    );
+    applyOverflowScroll(
+      document.getElementById('musicLyricViewport'),
+      document.getElementById('musicLyricScroll'),
+      64,
+      lastLyricSlotDurationSec,
+      restartLyric
+    );
   });
-  const trackText = document.getElementById('musicTrackText');
-  const lyricLine = document.getElementById('musicLyricLine');
-  if (trackText) musicTruncObserver.observe(trackText);
-  if (lyricLine) musicTruncObserver.observe(lyricLine);
+}
+
+function initMusicTruncationObserver() {
+  if (typeof ResizeObserver === 'undefined') return;
+  musicScrollObserver = new ResizeObserver(() => {
+    refreshMusicScrollStates(false, false);
+  });
+  const trackVp = document.getElementById('musicTrackViewport');
+  const lyricVp = document.getElementById('musicLyricViewport');
+  if (trackVp) musicScrollObserver.observe(trackVp);
+  if (lyricVp) musicScrollObserver.observe(lyricVp);
 }
 
 function getEffectiveLyricsMode() {
@@ -1424,6 +1459,7 @@ function renderMusicLyricsTick() {
   let mainText = '';
   let transText = '';
   let isHint = false;
+  let slotDurationSec = null;
 
   if (m.manualOverride) {
     mainText = m.manualLyric || '';
@@ -1453,6 +1489,10 @@ function renderMusicLyricsTick() {
     if (active && active.line) {
       mainText = active.line.text || '';
       transText = effectiveMode === 'bilingual' ? (active.line.trans || '') : '';
+      const nextLine = m.lyrics[active.idx + 1];
+      if (nextLine && nextLine.t > active.line.t) {
+        slotDurationSec = Math.max(2.6, Math.min(10.0, (nextLine.t - active.line.t) / 1000));
+      }
     } else {
       mainText = '♪ …';
       isHint = true;
@@ -1465,6 +1505,7 @@ function renderMusicLyricsTick() {
   const nextKey = `${isHint ? 'H' : 'L'}|${mainText}|${transText}`;
   if (nextKey !== lastRenderedLyricKey) {
     lastRenderedLyricKey = nextKey;
+    lastLyricSlotDurationSec = slotDurationSec;
     lyricLineEl.textContent = mainText;
     lyricLineEl.classList.toggle('is-hint', isHint);
 
@@ -1481,32 +1522,62 @@ function renderMusicLyricsTick() {
       lyricTransEl.hidden = true;
     }
 
-    refreshMusicTruncationFlags();
+    refreshMusicScrollStates(false, true);
   }
 }
+
+let lastRenderedTrackKey = '';
+let lastRenderedCoverUrl = '';
+let musicHideTimer = null;
 
 function renderMusicIsland() {
   const panel = document.getElementById('musicPanel');
   if (!panel) return;
 
   const m = state.music;
-  // Auto-hide whenever nothing is actively playing
-  const visible = state.musicMode !== 'off' && m.active && Boolean(m.title) && m.status === 'playing';
+  // Auto-hide whenever nothing is actively playing (with brief debounce to prevent track-switch flicker)
+  const shouldBeVisible = state.musicMode !== 'off' && m.active && Boolean(m.title) && m.status === 'playing';
 
-  document.body.classList.toggle('music-active', visible);
-  panel.classList.toggle('is-playing', visible);
-
-  if (!visible) {
-    panel.classList.remove('has-lyrics');
-    hideAnimatedElement(panel);
+  if (!shouldBeVisible) {
+    if (state.musicMode === 'off') {
+      if (musicHideTimer) { clearTimeout(musicHideTimer); musicHideTimer = null; }
+      document.body.classList.remove('music-active');
+      panel.classList.remove('is-playing');
+      lastRenderedTrackKey = '';
+      hideAnimatedElement(panel);
+      return;
+    }
+    if (!panel.hidden && !musicHideTimer) {
+      musicHideTimer = setTimeout(() => {
+        musicHideTimer = null;
+        const stillStopped = !(state.musicMode !== 'off' && state.music.active && Boolean(state.music.title) && state.music.status === 'playing');
+        if (stillStopped) {
+          document.body.classList.remove('music-active');
+          panel.classList.remove('is-playing');
+          lastRenderedTrackKey = '';
+          hideAnimatedElement(panel);
+        }
+      }, 650);
+    }
     return;
   }
 
+  if (musicHideTimer) {
+    clearTimeout(musicHideTimer);
+    musicHideTimer = null;
+  }
+
+  document.body.classList.add('music-active');
+  panel.classList.add('is-playing');
   showAnimatedElement(panel);
 
   const titleEl = document.getElementById('musicTitle');
   const artistEl = document.getElementById('musicArtist');
   const sepEl = document.getElementById('musicArtistSep');
+
+  const trackKey = `${m.title}|||${m.artist || ''}`;
+  const trackChanged = trackKey !== lastRenderedTrackKey;
+  lastRenderedTrackKey = trackKey;
 
   if (titleEl && titleEl.textContent !== m.title) {
     titleEl.textContent = m.title;
@@ -1520,8 +1591,37 @@ function renderMusicIsland() {
     sepEl.hidden = !hasArtist;
   }
 
+  const coverImg = document.getElementById('musicCoverImg');
+  const noteFallback = document.getElementById('musicNoteFallback');
+  const discShell = document.getElementById('musicDiscShell');
+
+  if (coverImg && noteFallback && discShell) {
+    const nextCover = m.coverUrl || '';
+    if (nextCover !== lastRenderedCoverUrl) {
+      lastRenderedCoverUrl = nextCover;
+      if (nextCover) {
+        coverImg.onload = () => {
+          coverImg.hidden = false;
+          noteFallback.hidden = true;
+          discShell.classList.add('has-cover');
+        };
+        coverImg.onerror = () => {
+          coverImg.hidden = true;
+          noteFallback.hidden = false;
+          discShell.classList.remove('has-cover');
+        };
+        coverImg.src = nextCover;
+      } else {
+        coverImg.removeAttribute('src');
+        coverImg.hidden = true;
+        noteFallback.hidden = false;
+        discShell.classList.remove('has-cover');
+      }
+    }
+  }
+
   renderMusicLyricsTick();
-  refreshMusicTruncationFlags();
+  refreshMusicScrollStates(trackChanged, false);
 }
 
 function applyBridgePayload(payload) {

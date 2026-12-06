@@ -307,27 +307,34 @@
       </div>
     </div>
 
-    <!-- Integrated Music Bay: NetEase Cloud Music Now Playing & Optional Synced Lyrics -->
+    <!-- Integrated Music Bay: NetEase Cloud Music Album Cover, Now Playing & Optional Synced Lyrics -->
     <div class="panel-section music-panel" id="musicPanel" hidden aria-label="Now Playing">
-      <div class="music-badge" id="musicBadge">
-        <span class="music-badge-icon-box" aria-hidden="true">
+      <div class="music-cover-shell" id="musicDiscShell">
+        <img class="music-cover-img" id="musicCoverImg" alt="" decoding="async" hidden>
+        <span class="music-cover-fallback" id="musicNoteFallback" aria-hidden="true">
           <svg class="music-badge-icon" viewBox="0 0 24 24" fill="none">
             <path class="music-note-stem" d="M9 17.5V6.4a1 1 0 0 1 .76-.97l8.5-2.12A1 1 0 0 1 19.5 4.28V14.5" stroke="#fda4af" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             <circle class="music-note-head head-1" cx="6.5" cy="17.5" r="2.5" fill="#fb7185" stroke="#ffe4e6" stroke-width="1"/>
             <circle class="music-note-head head-2" cx="17" cy="15" r="2.5" fill="#c084fc" stroke="#f3e8ff" stroke-width="1"/>
           </svg>
         </span>
-        <span class="music-badge-text" id="musicBadgeLabel">音乐</span>
+        <span class="music-vinyl-hole" aria-hidden="true"></span>
       </div>
       <div class="music-content-stack">
-        <div class="music-track-text" id="musicTrackText">
-          <span class="music-title-text" id="musicTitle"></span>
-          <span class="music-artist-sep" id="musicArtistSep" aria-hidden="true">-</span>
-          <span class="music-artist-text" id="musicArtist"></span>
+        <div class="music-track-viewport" id="musicTrackViewport">
+          <div class="music-track-text" id="musicTrackText">
+            <span class="music-title-text" id="musicTitle"></span>
+            <span class="music-artist-sep" id="musicArtistSep" aria-hidden="true">-</span>
+            <span class="music-artist-text" id="musicArtist"></span>
+          </div>
         </div>
         <div class="music-lyrics-row" id="musicLyricsRow" hidden>
-          <span class="music-lyric-line" id="musicLyricLine"></span>
-          <span class="music-lyric-trans" id="musicLyricTrans" hidden></span>
+          <div class="music-lyric-viewport" id="musicLyricViewport">
+            <div class="music-lyric-scroll" id="musicLyricScroll">
+              <span class="music-lyric-line" id="musicLyricLine"></span>
+              <span class="music-lyric-trans" id="musicLyricTrans" hidden></span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

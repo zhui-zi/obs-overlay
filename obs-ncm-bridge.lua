@@ -637,9 +637,10 @@ public class ObsNcmHttpServer {
         }
     }
 
-    public void UpdateLyrics(string songId, string coverUrl, long durationMs, string lyricsJson, string lyricsStatus) {
+    public void UpdateTrackMetadata(string songId, string artist, string coverUrl, long durationMs, string lyricsJson, string lyricsStatus) {
         lock (_lock) {
             if (!string.IsNullOrEmpty(songId)) SongId = songId;
+            if (!string.IsNullOrEmpty(artist)) Artist = artist;
             if (!string.IsNullOrEmpty(coverUrl)) CoverUrl = coverUrl;
             if (durationMs > 0) DurationMs = durationMs;
             if (lyricsJson != null) LyricsJson = lyricsJson;
@@ -833,7 +834,51 @@ function Await-WinRT($WinRtTask, $ResultType) {
 
 function Normalize-Key([string]$s) {
   if ([string]::IsNullOrWhiteSpace($s)) { return "" }
-  return ($s.ToLowerInvariant() -replace '[\s\(\)\[\]\uFF08\uFF09\u3010\u3011\-_/\u00B7,\uFF0C\.\u3002''"\u201C\u201D]', '')
+  return ($s.ToLowerInvariant() -replace '[\s\(\)\[\]\uFF08\uFF09\u3010\u3011\-_/\u00B7,\uFF0C\.\u3002''"\u201C\u201D&\u3001]', '')
+}
+
+function Split-ArtistTokens([string]$s) {
+  if ([string]::IsNullOrWhiteSpace($s)) { return @() }
+  $parts = $s -split '\s*(?:/|,|\u3001|&|;|\bfeat\.?|\bft\.?)\s*'
+  $tokens = @()
+  foreach ($p in $parts) {
+    $k = Normalize-Key $p
+    if ($k) { $tokens += $k }
+  }
+  return $tokens
+}
+
+function Format-ArtistDisplay([string]$s) {
+  if ([string]::IsNullOrWhiteSpace($s)) { return "" }
+  $parts = $s -split '\s*(?:/|\u3001|;)\s*' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+  if ($parts.Count -gt 1) { return ($parts -join " / ") }
+  return $s.Trim()
+}
+
+function Match-ArtistsScore($smtcTokens, $candArtistNames) {
+  if (-not $smtcTokens -or $smtcTokens.Count -eq 0) { return 1 }
+  if (-not $candArtistNames -or $candArtistNames.Count -eq 0) { return 0 }
+  $candTokens = @()
+  foreach ($n in $candArtistNames) {
+    $k = Normalize-Key ([string]$n)
+    if ($k) { $candTokens += $k }
+  }
+  $candAll = ($candTokens -join "")
+  $hits = 0
+  foreach ($st in $smtcTokens) {
+    $matched = $false
+    foreach ($ct in $candTokens) {
+      if ($ct -eq $st -or $ct.Contains($st) -or $st.Contains($ct)) {
+        $matched = $true
+        break
+      }
+    }
+    if (-not $matched -and $candAll -and ($candAll.Contains($st) -or $st.Contains($candAll))) {
+      $matched = $true
+    }
+    if ($matched) { $hits++ }
+  }
+  return $hits
 }
 
 function Normalize-CoverUrl([string]$u) {
@@ -881,64 +926,94 @@ function Find-TrackInPlayingList([string]$title, [string]$artist) {
   Refresh-PlayingListCache
   if (-not $script:playingListCache -or $script:playingListCache.Count -eq 0) { return $null }
   $nt = Normalize-Key $title
-  $na = Normalize-Key $artist
-  $fallback = $null
+  $smtcTokens = @(Split-ArtistTokens $artist)
+  $bestMeta = $null
+  $bestScore = -1
 
   foreach ($entry in $script:playingListCache) {
     $tr = $entry.track
     if (-not $tr -or -not $tr.name) { continue }
     $candTitle = Normalize-Key $tr.name
-    if ($candTitle -ne $nt) { continue }
-    $candArtists = ""
+    $titleScore = 0
+    if ($candTitle -eq $nt) { $titleScore = 100 }
+    elseif ($nt.Length -ge 2 -and ($candTitle.StartsWith($nt) -or $nt.StartsWith($candTitle))) { $titleScore = 60 }
+    else { continue }
+
+    $artistNames = @()
     if ($tr.artists) {
-      $candArtists = Normalize-Key (($tr.artists | ForEach-Object { $_.name }) -join "")
+      $artistNames = @($tr.artists | ForEach-Object { [string]$_.name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     }
-    if (-not $na -or ($candArtists -and ($candArtists.Contains($na) -or $na.Contains($candArtists)))) {
-      return @{
+    $artistHits = Match-ArtistsScore $smtcTokens $artistNames
+    $totalScore = $titleScore + ($artistHits * 40)
+
+    if ($totalScore -gt $bestScore) {
+      $bestScore = $totalScore
+      $bestMeta = @{
         songId = [string]$tr.id
+        artist = ($artistNames -join " / ")
+        artistMatched = ($smtcTokens.Count -eq 0 -or $artistHits -gt 0)
         durationMs = [long]($tr.duration)
         coverUrl = Normalize-CoverUrl ([string]$tr.album.picUrl)
         album = [string]$tr.album.name
       }
-    }
-    if (-not $fallback) {
-      $fallback = @{
-        songId = [string]$tr.id
-        durationMs = [long]($tr.duration)
-        coverUrl = Normalize-CoverUrl ([string]$tr.album.picUrl)
-        album = [string]$tr.album.name
+      if ($titleScore -eq 100 -and $artistHits -ge [Math]::Max(1, $smtcTokens.Count)) {
+        break
       }
     }
   }
-  return $fallback
+  return $bestMeta
 }
 
 function Search-NetEaseSong([string]$title, [string]$artist) {
-  $query = if ($artist) { "$title $artist" } else { $title }
+  $cleanArtist = ($artist -replace '[/,\u3001&;]+', ' ').Trim()
+  $query = if ($cleanArtist) { "$title $cleanArtist" } else { $title }
   $encoded = [uri]::EscapeDataString($query)
-  $raw = Fetch-Utf8Text "https://music.163.com/api/search/get/web?s=$encoded&type=1&limit=5"
+  $raw = Fetch-Utf8Text "https://music.163.com/api/search/get/web?s=$encoded&type=1&limit=8"
   if (-not $raw) { return $null }
   try {
     $json = $raw | ConvertFrom-Json
     $songs = $json.result.songs
+    if (-not $songs -or $songs.Count -eq 0) {
+      # Retry with title + first artist only if multi-artist query returned empty
+      $firstArtist = ($cleanArtist -split '\s+')[0]
+      if ($firstArtist -and $firstArtist -ne $cleanArtist) {
+        $encoded2 = [uri]::EscapeDataString("$title $firstArtist")
+        $raw2 = Fetch-Utf8Text "https://music.163.com/api/search/get/web?s=$encoded2&type=1&limit=5"
+        if ($raw2) {
+          $json2 = $raw2 | ConvertFrom-Json
+          $songs = $json2.result.songs
+        }
+      }
+    }
     if (-not $songs -or $songs.Count -eq 0) { return $null }
 
     $nt = Normalize-Key $title
-    $na = Normalize-Key $artist
+    $smtcTokens = @(Split-ArtistTokens $artist)
     $best = $songs[0]
+    $bestScore = -1
+    $bestArtistHits = 0
+
     foreach ($s in $songs) {
-      $st = Normalize-Key $s.name
-      $sa = if ($s.artists) { Normalize-Key (($s.artists | ForEach-Object { $_.name }) -join "") } else { "" }
-      if ($st -eq $nt -and (-not $na -or $sa.Contains($na) -or $na.Contains($sa))) {
+      $st = Normalize-Key ([string]$s.name)
+      $tScore = if ($st -eq $nt) { 100 } elseif ($nt.Length -ge 2 -and ($st.Contains($nt) -or $nt.Contains($st))) { 60 } else { 10 }
+      $aNames = if ($s.artists) { @($s.artists | ForEach-Object { [string]$_.name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) } else { @() }
+      $aHits = Match-ArtistsScore $smtcTokens $aNames
+      $score = $tScore + ($aHits * 40)
+      if ($score -gt $bestScore) {
+        $bestScore = $score
         $best = $s
-        break
+        $bestArtistHits = $aHits
       }
     }
+
+    $bestArtists = if ($best.artists) { (@($best.artists | ForEach-Object { [string]$_.name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join " / ") } else { "" }
     $pic = ""
     if ($best.album -and $best.album.picUrl) { $pic = Normalize-CoverUrl ([string]$best.album.picUrl) }
     elseif ($best.artists -and $best.artists.Count -gt 0 -and $best.artists[0].img1v1Url) { $pic = Normalize-CoverUrl ([string]$best.artists[0].img1v1Url) }
     return @{
       songId = [string]$best.id
+      artist = $bestArtists
+      artistMatched = ($smtcTokens.Count -eq 0 -or $bestArtistHits -gt 0)
       durationMs = [long]($best.duration)
       coverUrl = $pic
       album = if ($best.album) { [string]$best.album.name } else { "" }
@@ -1170,32 +1245,35 @@ try {
       $tlMode = if ($hasSmtcTimeline) { "smtc" } elseif ($isInitialTrack) { "unsynced" } else { "tracked" }
       $initPos = if ($hasSmtcTimeline) { $smtcPosMs } else { 0L }
 
-      # Push title & artist immediately so overlay updates with zero network delay
-      $server.SetTrack($true, $statusStr, $appId, $title, $artist, $album, "", "", $smtcDurMs, $initPos, $tlMode, "[]", "loading")
+      # Push title & formatted SMTC artist immediately so overlay updates with zero network delay
+      $initialArtist = Format-ArtistDisplay $artist
+      $server.SetTrack($true, $statusStr, $appId, $title, $initialArtist, $album, "", "", $smtcDurMs, $initPos, $tlMode, "[]", "loading")
 
-      # Resolve songId, duration, cover art, and lyrics
+      # Resolve full multi-artist list, songId, duration, cover art, and lyrics
       if ($lyricCache.ContainsKey($trackKey)) {
         $cached = $lyricCache[$trackKey]
-        $server.UpdateLyrics($cached.songId, $cached.coverUrl, $cached.durationMs, $cached.lyricsJson, $cached.lyricsStatus)
+        $server.UpdateTrackMetadata($cached.songId, $cached.artist, $cached.coverUrl, $cached.durationMs, $cached.lyricsJson, $cached.lyricsStatus)
       } else {
         $meta = Find-TrackInPlayingList $title $artist
         if (-not $meta) {
           $meta = Search-NetEaseSong $title $artist
         }
         $songId = if ($meta) { $meta.songId } else { "" }
+        $fullArtist = if ($meta -and $meta.artistMatched -and -not [string]::IsNullOrWhiteSpace($meta.artist)) { $meta.artist } else { $initialArtist }
         $dur = if ($meta -and $meta.durationMs -gt 0) { $meta.durationMs } else { $smtcDurMs }
-        $cov = if ($meta) { $meta.coverUrl } else { "" }
+        $cov = if ($meta -and $meta.artistMatched) { $meta.coverUrl } else { "" }
         $lrcRes = Fetch-NetEaseLyrics $songId
 
         if ($lyricCache.Count -gt 120) { $lyricCache.Clear() }
         $lyricCache[$trackKey] = @{
           songId = $songId
+          artist = $fullArtist
           coverUrl = $cov
           durationMs = $dur
           lyricsJson = $lrcRes.json
           lyricsStatus = $lrcRes.status
         }
-        $server.UpdateLyrics($songId, $cov, $dur, $lrcRes.json, $lrcRes.status)
+        $server.UpdateTrackMetadata($songId, $fullArtist, $cov, $dur, $lrcRes.json, $lrcRes.status)
       }
     } elseif ($statusStr -ne $lastStatus -or ($hasSmtcTimeline -and [Math]::Abs($smtcPosMs - $lastSmtcPosMs) -gt 1500)) {
       $lastStatus = $statusStr
