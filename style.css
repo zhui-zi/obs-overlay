@@ -2093,9 +2093,9 @@ body:not(.mode-full).music-active .overlay-container {
 
 /* Unified Music Section: [🎵 音乐] [💿 Cover] [Song/Lyrics] [12-Band VU Spectrum] */
 .music-panel {
-  flex: 0 0 580px;
-  width: 580px;
-  max-width: 580px;
+  flex: 0 0 604px;
+  width: 604px;
+  max-width: 604px;
   min-inline-size: 0;
   height: 70px;
   display: flex;
@@ -2121,9 +2121,9 @@ body:not(.mode-full).music-active .overlay-container {
 }
 
 .music-panel.has-lyrics {
-  flex: 0 0 610px;
-  width: 610px;
-  max-width: 610px;
+  flex: 0 0 634px;
+  width: 634px;
+  max-width: 634px;
 }
 
 .music-panel:where([hidden], [data-closing]),
@@ -2153,13 +2153,13 @@ body.mode-full .music-panel.has-lyrics:where([hidden], [data-closing]) {
   }
 }
 
-/* Rose Crimson Pill Badge — matches .game-badge & .notice-badge */
+/* Rose Crimson Pill Badge — matches .game-badge & .notice-badge pixel-for-pixel */
 .music-badge {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 13px;
+  gap: 10px;
+  padding: 4px 16px;
   border-radius: 9999px;
   background: rgba(244, 63, 94, 0.13);
   border: 1px solid rgba(251, 113, 133, 0.38);
@@ -2184,8 +2184,8 @@ body.mode-full .music-panel.has-lyrics:where([hidden], [data-closing]) {
 }
 
 .music-badge-icon-box {
-  width: 24px;
-  height: 24px;
+  width: var(--star-size);
+  height: var(--star-size);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2214,9 +2214,9 @@ body.mode-full .music-panel.has-lyrics:where([hidden], [data-closing]) {
 
 .music-badge-text {
   font-family: 'LXGW 975 Yuan SC', 'Noto Sans SC', sans-serif;
-  font-size: 28px;
+  font-size: var(--font-hero);
   font-weight: 800;
-  letter-spacing: 1px;
+  letter-spacing: 1.2px;
   color: #ffe4e6;
   text-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
   line-height: 1.2;
@@ -2579,9 +2579,9 @@ body.mode-full .notice-panel {
 
 body.mode-full .music-panel {
   order: 4;
-  flex: 0 0 680px;
-  width: 680px;
-  max-width: 680px;
+  flex: 0 0 704px;
+  width: 704px;
+  max-width: 704px;
   height: 88px;
   gap: 14px;
   padding: 0 22px;
@@ -2589,23 +2589,23 @@ body.mode-full .music-panel {
 }
 
 body.mode-full .music-panel.has-lyrics {
-  flex: 0 0 730px;
-  width: 730px;
-  max-width: 730px;
+  flex: 0 0 754px;
+  width: 754px;
+  max-width: 754px;
 }
 
 body.mode-full .music-badge {
-  padding: 4px 16px;
-  gap: 9px;
+  padding: 4px 18px;
+  gap: 10px;
 }
 
 body.mode-full .music-badge-icon-box {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
 }
 
 body.mode-full .music-badge-text {
-  font-size: 34px;
+  font-size: 40px;
 }
 
 body.mode-full .music-cover-shell {
