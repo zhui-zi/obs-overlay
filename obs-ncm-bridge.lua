@@ -15,6 +15,7 @@ local cfg = {
   ncm_only = true,
   real_spectrum = true,
   auto_sync_glass = true,
+  shader_filter_name = "User-defined shader",
   reset_nonce = 0,
 }
 
@@ -27,8 +28,8 @@ local bridge_state = {
   bounds_path = nil,
   page_bounds = nil,
   last_applied_map = {},
-  last_logged_scene = "",
-  enum_filters_mode = nil, -- "table" | "byname"
+  shader_synced_logged = false,
+  last_sync_err = "",
   timer_active = false,
 }
 
@@ -1399,6 +1400,85 @@ local function mat2d_invert_apply(m, x, y)
   return (m.d * dx - m.b * dy) / det, (-m.c * dx + m.a * dy) / det
 end
 
+local function get_item_local_matrix(item, src)
+  -- Primary: exact OBS draw transform matrix (handles pos, scale, flip, rot, crop, bounds, align)
+  if obs.matrix4 ~= nil and obs.obs_sceneitem_get_draw_transform ~= nil then
+    local ok, res = pcall(function()
+      local raw_m = obs.matrix4()
+      obs.obs_sceneitem_get_draw_transform(item, raw_m)
+      return mat2d_from_obs(raw_m)
+    end)
+    if ok and res ~= nil then
+      return res
+    end
+  end
+
+  -- Fallback: compute exact 2D affine matrix from pos / scale / crop / bounds / alignment
+  local pos = obs.vec2()
+  local scl = obs.vec2()
+  local bnd = obs.vec2()
+  local crop = obs.obs_sceneitem_crop()
+  obs.obs_sceneitem_get_pos(item, pos)
+  obs.obs_sceneitem_get_scale(item, scl)
+  obs.obs_sceneitem_get_bounds(item, bnd)
+  obs.obs_sceneitem_get_crop(item, crop)
+  local btype = obs.obs_sceneitem_get_bounds_type(item)
+  local align = obs.obs_sceneitem_get_alignment(item)
+  local balign = obs.obs_sceneitem_get_bounds_alignment(item)
+
+  local sw = math.max(1, obs.obs_source_get_width(src) - crop.left - crop.right)
+  local sh = math.max(1, obs.obs_source_get_height(src) - crop.top - crop.bottom)
+  local sx, sy = scl.x, scl.y
+  local eff_w, eff_h = math.abs(sw * sx), math.abs(sh * sy)
+  local box_w, box_h = eff_w, eff_h
+  local inner_ox, inner_oy = 0, 0
+
+  if btype ~= obs.OBS_BOUNDS_NONE and bnd.x > 0 and bnd.y > 0 then
+    box_w, box_h = bnd.x, bnd.y
+    local sign_x = (scl.x < 0) and -1 or 1
+    local sign_y = (scl.y < 0) and -1 or 1
+    if btype == obs.OBS_BOUNDS_STRETCH then
+      sx = (bnd.x / sw) * sign_x
+      sy = (bnd.y / sh) * sign_y
+    elseif btype == obs.OBS_BOUNDS_SCALE_INNER or btype == obs.OBS_BOUNDS_SCALE_OUTER then
+      local rx = bnd.x / sw
+      local ry = bnd.y / sh
+      local r = (btype == obs.OBS_BOUNDS_SCALE_INNER) and math.min(rx, ry) or math.max(rx, ry)
+      sx = r * sign_x
+      sy = r * sign_y
+    elseif btype == obs.OBS_BOUNDS_SCALE_TO_WIDTH then
+      local r = bnd.x / sw
+      sx = r * sign_x
+      sy = r * sign_y
+    elseif btype == obs.OBS_BOUNDS_SCALE_TO_HEIGHT then
+      local r = bnd.y / sh
+      sx = r * sign_x
+      sy = r * sign_y
+    end
+    eff_w, eff_h = math.abs(sw * sx), math.abs(sh * sy)
+
+    local bh_align = balign % 4 -- 1=left, 2=right, 0=center
+    local bv_align = math.floor(balign / 4) -- 1=top, 2=bottom, 0=center
+    if bh_align == 2 then inner_ox = box_w - eff_w
+    elseif bh_align ~= 1 then inner_ox = (box_w - eff_w) * 0.5 end
+    if bv_align == 2 then inner_oy = box_h - eff_h
+    elseif bv_align ~= 1 then inner_oy = (box_h - eff_h) * 0.5 end
+  end
+
+  local h_align = align % 4 -- 1=left, 2=right, 0=center
+  local v_align = math.floor(align / 4) -- 1=top, 2=bottom, 0=center
+  local box_x0 = pos.x
+  local box_y0 = pos.y
+  if h_align == 2 then box_x0 = pos.x - box_w
+  elseif h_align ~= 1 then box_x0 = pos.x - box_w * 0.5 end
+  if v_align == 2 then box_y0 = pos.y - box_h
+  elseif v_align ~= 1 then box_y0 = pos.y - box_h * 0.5 end
+
+  local tx = box_x0 + inner_ox + ((sx < 0) and eff_w or 0)
+  local ty = box_y0 + inner_oy + ((sy < 0) and eff_h or 0)
+  return { a = sx, b = 0, c = 0, d = sy, tx = tx, ty = ty }
+end
+
 local function collect_scene_items(scene, parent_m, out_list, lists_to_release)
   local items = obs.obs_scene_enum_items(scene)
   if items == nil then return end
@@ -1407,9 +1487,8 @@ local function collect_scene_items(scene, parent_m, out_list, lists_to_release)
     local visible = obs.obs_sceneitem_visible(item)
     local src = obs.obs_sceneitem_get_source(item)
     if src ~= nil then
-      local raw_m = obs.matrix4()
-      obs.obs_sceneitem_get_draw_transform(item, raw_m)
-      local world_m = mat2d_mul(parent_m, mat2d_from_obs(raw_m))
+      local local_m = get_item_local_matrix(item, src)
+      local world_m = mat2d_mul(parent_m, local_m)
 
       if obs.obs_sceneitem_is_group(item) then
         if visible then
@@ -1420,9 +1499,7 @@ local function collect_scene_items(scene, parent_m, out_list, lists_to_release)
               local gvis = obs.obs_sceneitem_visible(gitem)
               local gsrc = obs.obs_sceneitem_get_source(gitem)
               if gsrc ~= nil then
-                local graw = obs.matrix4()
-                obs.obs_sceneitem_get_draw_transform(gitem, graw)
-                local gworld = mat2d_mul(world_m, mat2d_from_obs(graw))
+                local gworld = mat2d_mul(world_m, get_item_local_matrix(gitem, gsrc))
                 local gcrop = obs.obs_sceneitem_crop()
                 obs.obs_sceneitem_get_crop(gitem, gcrop)
                 table.insert(out_list, {
@@ -1473,14 +1550,7 @@ local function is_overlay_browser_source(src)
   return (bw == 3840 and bh == 2160)
 end
 
-local COMMON_SHADER_FILTER_NAMES = {
-  "User-defined shader",
-  "用户自定义着色器",
-  "Liquid Glass",
-  "液态玻璃",
-}
-
-local function apply_bounds_to_filter(flt, key_prefix, bx, by, bw, bh, br)
+local function apply_to_single_filter(flt, key_prefix, bx, by, bw, bh, br)
   if flt == nil then return 0 end
   if obs.obs_source_get_id(flt) ~= "shader_filter" then return 0 end
   local s = obs.obs_source_get_settings(flt)
@@ -1510,27 +1580,25 @@ local function update_liquid_glass_filters_on_source(src, key_prefix, bx, by, bw
   if src == nil then return 0 end
   local updated = 0
 
-  -- Try 1-arg obslua table wrapper obs_source_enum_filters(src) first; fallback to get_filter_by_name
-  if bridge_state.enum_filters_mode ~= "byname" and type(obs.obs_source_enum_filters) == "function" then
-    local ok, filters = pcall(obs.obs_source_enum_filters, src)
-    if ok and type(filters) == "table" then
-      bridge_state.enum_filters_mode = "table"
-      for _, flt in ipairs(filters) do
-        updated = updated + apply_bounds_to_filter(flt, key_prefix, bx, by, bw, bh, br)
+  -- Prefer obs_source_get_filter_by_name (100% supported in all obslua versions)
+  local candidates = {
+    cfg.shader_filter_name or "User-defined shader",
+    "User-defined shader",
+    "User-defined shader 2",
+    "用户自定义着色器",
+    "Liquid Glass",
+    "液态玻璃",
+    "liquid-glass",
+  }
+  local seen = {}
+  for _, name in ipairs(candidates) do
+    if name and name ~= "" and not seen[name] then
+      seen[name] = true
+      local flt = obs.obs_source_get_filter_by_name(src, name)
+      if flt ~= nil then
+        updated = updated + apply_to_single_filter(flt, key_prefix, bx, by, bw, bh, br)
+        obs.obs_source_release(flt)
       end
-      obs.source_list_release(filters)
-      return updated
-    else
-      bridge_state.enum_filters_mode = "byname"
-    end
-  end
-
-  -- Reliable fallback for OBS builds where obs_source_enum_filters is not table-wrapped in Lua
-  for _, fname in ipairs(COMMON_SHADER_FILTER_NAMES) do
-    local flt = obs.obs_source_get_filter_by_name(src, fname)
-    if flt ~= nil then
-      updated = updated + apply_bounds_to_filter(flt, key_prefix, bx, by, bw, bh, br)
-      obs.obs_source_release(flt)
     end
   end
   return updated
@@ -1565,7 +1633,7 @@ local function read_page_bounds(scene_name)
   return { cx = 1920, cy = 72, w = 1960, h = 88, r = 20 }
 end
 
-local function sync_liquid_glass_bounds()
+local function sync_liquid_glass_bounds_inner()
   if not bridge_state.running or not cfg.auto_sync_glass then return end
 
   local scene_src = obs.obs_frontend_get_current_scene()
@@ -1678,13 +1746,23 @@ local function sync_liquid_glass_bounds()
   end
   obs.obs_source_release(scene_src)
 
-  if total_updated > 0 and bridge_state.last_logged_scene ~= scene_name then
-    bridge_state.last_logged_scene = scene_name
+  if total_updated > 0 and not bridge_state.shader_synced_logged then
+    bridge_state.shader_synced_logged = true
     obs.script_log(obs.LOG_INFO, string.format(
-      "[NCM Bridge] Synced %d liquid-glass.shader filter(s) on scene [%s] (canvas=%.0f,%.0f %.0fx%.0f, mode=%s)",
-      total_updated, scene_name, (can_x0 + can_x1) * 0.5, (can_y0 + can_y1) * 0.5, can_x1 - can_x0, can_y1 - can_y0,
-      tostring(bridge_state.enum_filters_mode or "byname")
+      "[NCM Bridge] Live OBS transform sync active on scene [%s] (canvas=%.0f,%.0f %.0fx%.0f)",
+      scene_name, (can_x0 + can_x1) * 0.5, (can_y0 + can_y1) * 0.5, can_x1 - can_x0, can_y1 - can_y0
     ))
+  end
+end
+
+local function sync_liquid_glass_bounds()
+  local ok, err = pcall(sync_liquid_glass_bounds_inner)
+  if not ok then
+    local msg = tostring(err)
+    if msg ~= bridge_state.last_sync_err then
+      bridge_state.last_sync_err = msg
+      obs.script_log(obs.LOG_WARNING, "[NCM Bridge] Glass sync error: " .. msg)
+    end
   end
 end
 
@@ -1711,8 +1789,7 @@ local function stop_bridge()
   bridge_state.bounds_path = nil
   bridge_state.page_bounds = nil
   bridge_state.last_applied_map = {}
-  bridge_state.last_logged_scene = ""
-  bridge_state.enum_filters_mode = nil
+  bridge_state.shader_synced_logged = false
 end
 
 local function start_bridge()
@@ -1790,6 +1867,7 @@ function script_defaults(settings)
   obs.obs_data_set_default_bool(settings, "ncm_only", true)
   obs.obs_data_set_default_bool(settings, "real_spectrum", true)
   obs.obs_data_set_default_bool(settings, "auto_sync_glass", true)
+  obs.obs_data_set_default_string(settings, "shader_filter_name", "User-defined shader")
   obs.obs_data_set_default_int(settings, "port", 18630)
 end
 
@@ -1824,6 +1902,7 @@ function script_properties()
   obs.obs_properties_add_bool(props, "ncm_only", "仅监听网易云音乐 (NetEase Only)")
   obs.obs_properties_add_bool(props, "real_spectrum", "启用真实音乐频谱 (Real-Time Audio FFT)")
   obs.obs_properties_add_bool(props, "auto_sync_glass", "液态玻璃自动追踪悬浮窗位置/缩放 (Auto-Sync Glass)")
+  obs.obs_properties_add_text(props, "shader_filter_name", "液态玻璃滤镜名称 (Shader Filter Name)", obs.OBS_TEXT_DEFAULT)
   obs.obs_properties_add_int(props, "port", "本地端口 (Local Port)", 1024, 65535, 1)
 
   obs.obs_properties_add_button(props, "btn_reset_sync", "从头同步歌词 (Reset Lyric Clock to 00:00)", on_reset_sync_clicked)
@@ -1842,6 +1921,8 @@ function script_update(settings)
   cfg.ncm_only = obs.obs_data_get_bool(settings, "ncm_only")
   cfg.real_spectrum = obs.obs_data_get_bool(settings, "real_spectrum")
   cfg.auto_sync_glass = obs.obs_data_get_bool(settings, "auto_sync_glass")
+  local fname = obs.obs_data_get_string(settings, "shader_filter_name")
+  cfg.shader_filter_name = (fname and fname ~= "") and fname or "User-defined shader"
 
   local need_restart = (new_enabled ~= bridge_state.running) or (new_enabled and new_port ~= bridge_state.port)
   cfg.enabled = new_enabled
