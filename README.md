@@ -19,9 +19,10 @@
   * The Full Mode game frame features an 18px thick solid obsidian chassis plus a 10px outer glowing conic rainbow rim (28px total composite bezel).
   * Overlaps the outer perimeter of square 16:9 game captures underneath, **100% eliminating and masking sharp 90-degree square corners**.
 
-* 📊 **12-Band Continuous Chromatic VU Equalizer**
+* 📊 **12-Band Continuous Chromatic VU Equalizer (Real-Time Audio FFT)**
   * Continuous horizontal gradient across all 12 bars matching the outer frame (Cyan ➔ Lavender ➔ Rose ➔ Amber), eliminating single-bar isolated blocky colors.
   * Dual-layer vertical glass shine with floating crystal transient peak needles and gravitational falloff physics.
+  * Driven in real time by a 1024-point WASAPI Loopback FFT inside `obs-ncm-bridge.lua` (12 logarithmic musical frequency bands from `45Hz` to `14.5kHz` with adaptive auto-gain), seamlessly falling back to harmonic wave simulation when standalone.
 
 * 🎵 **Zero-Dependency NetEase Cloud Music Now Playing & Optional Synced Lyrics**
   * Integrated natively as a matching bay directly inside the main HUD / Bottom Dock bar alongside the Title & Notice bays — **no separate floating window**, automatically hidden when nothing is playing.
@@ -146,6 +147,9 @@ In OBS Studio, right-click your Browser Source ➔ **Properties** ➔ **Custom C
 
   /* Optional lyric timing offset in ms */
   --music-offset: "0";
+
+  /* Optional VU meter mode: "auto" (real WASAPI FFT when bridge runs) | "real" | "simulated" */
+  --vu-mode: "auto";
 }
 ```
 

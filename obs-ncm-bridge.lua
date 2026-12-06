@@ -13,6 +13,7 @@ local cfg = {
   lyrics_mode = "single", -- "off" | "single" | "bilingual"
   lyric_offset_ms = 0,
   ncm_only = true,
+  real_spectrum = true,
   reset_nonce = 0,
 }
 
@@ -121,11 +122,12 @@ end
 local function write_config_file(port, shutdown_flag)
   local cfg_path = get_temp_dir() .. "\\obs-ncm-bridge-config-" .. tostring(port) .. ".json"
   local payload = string.format(
-    '{"enabled":%s,"lyricsMode":"%s","lyricOffsetMs":%d,"ncmOnly":%s,"resetNonce":%d,"shutdown":%s}',
+    '{"enabled":%s,"lyricsMode":"%s","lyricOffsetMs":%d,"ncmOnly":%s,"realSpectrum":%s,"resetNonce":%d,"shutdown":%s}',
     json_bool(cfg.enabled),
     tostring(cfg.lyrics_mode or "single"),
     math.floor(cfg.lyric_offset_ms or 0),
     json_bool(cfg.ncm_only),
+    json_bool(cfg.real_spectrum),
     math.floor(cfg.reset_nonce or 0),
     json_bool(shutdown_flag == true)
   )
@@ -144,7 +146,7 @@ param(
 $ErrorActionPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-# Thread-safe lightweight local HTTP server with millisecond playback clock
+# Thread-safe lightweight local HTTP server with millisecond playback clock & real WASAPI 12-band FFT spectrum
 Add-Type -Language CSharp @"
 using System;
 using System.IO;
@@ -152,12 +154,386 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+
+public class WasapiSpectrumAnalyzer {
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+    private class MMDeviceEnumeratorCom {}
+
+    [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceEnumerator {
+        int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppEndpoint);
+    }
+
+    [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDevice {
+        int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+    }
+
+    [Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioClient {
+        int Initialize(int ShareMode, uint StreamFlags, long hnsBufferDuration, long hnsPeriodicity, IntPtr pFormat, IntPtr AudioSessionGuid);
+        int GetBufferSize(out uint pNumBufferFrames);
+        int GetStreamLatency(out long phnsLatency);
+        int GetCurrentPadding(out uint pNumPaddingFrames);
+        int IsFormatSupported(int ShareMode, IntPtr pFormat, out IntPtr ppClosestMatch);
+        int GetMixFormat(out IntPtr ppDeviceFormat);
+        int GetDevicePeriod(out long phnsDefaultDevicePeriod, out long phnsMinimumDevicePeriod);
+        int Start();
+        int Stop();
+        int Reset();
+        int SetEventHandle(IntPtr eventHandle);
+        int GetService(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
+    }
+
+    [Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioCaptureClient {
+        int GetBuffer(out IntPtr ppData, out uint pNumFramesToRead, out uint pdwFlags, out ulong pu64DevicePosition, out ulong pu64QPCPosition);
+        int ReleaseBuffer(uint NumFramesRead);
+        int GetNextPacketSize(out uint pNumFramesInNextPacket);
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern void CoTaskMemFree(IntPtr pv);
+
+    [DllImport("ole32.dll")]
+    private static extern int CoInitializeEx(IntPtr pvReserved, uint dwCoInit);
+
+    [DllImport("ole32.dll")]
+    private static extern void CoUninitialize();
+
+    private static readonly Guid IID_IAudioClient = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
+    private static readonly Guid IID_IAudioCaptureClient = new Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317");
+    private static readonly Guid KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = new Guid("00000003-0000-0010-8000-00aa00389b71");
+
+    private const int FftSize = 1024;
+    private const int BandCount = 12;
+    private static readonly double[] BandEdgesHz = new double[] {
+        45, 95, 155, 245, 380, 580, 890, 1360, 2100, 3200, 4900, 7600, 14500
+    };
+
+    private volatile bool _running = false;
+    public volatile bool Enabled = true;
+    public volatile bool CaptureActive = false;
+
+    private Thread _thread;
+    private readonly object _lock = new object();
+    private readonly double[] _bands = new double[BandCount];
+    private readonly double[] _hann = new double[FftSize];
+    private readonly double[] _ring = new double[FftSize];
+    private int _ringPos = 0;
+
+    public WasapiSpectrumAnalyzer() {
+        for (int i = 0; i < FftSize; i++) {
+            _hann[i] = 0.5 * (1.0 - Math.Cos(2.0 * Math.PI * i / (FftSize - 1)));
+        }
+    }
+
+    public void Start() {
+        if (_running) return;
+        _running = true;
+        _thread = new Thread(CaptureLoop);
+        _thread.IsBackground = true;
+        _thread.Start();
+    }
+
+    public void Stop() {
+        _running = false;
+    }
+
+    public string FormatBandsArray() {
+        var sb = new StringBuilder(96);
+        sb.Append('[');
+        lock (_lock) {
+            for (int i = 0; i < BandCount; i++) {
+                if (i > 0) sb.Append(',');
+                sb.Append(_bands[i].ToString("0.000", CultureInfo.InvariantCulture));
+            }
+        }
+        sb.Append(']');
+        return sb.ToString();
+    }
+
+    private void DecayToSilence() {
+        lock (_lock) {
+            for (int i = 0; i < BandCount; i++) {
+                _bands[i] *= 0.78;
+                if (_bands[i] < 0.004) _bands[i] = 0.0;
+            }
+        }
+    }
+
+    private static void ComputeFft(double[] real, double[] imag) {
+        int n = real.Length;
+        for (int i = 1, j = 0; i < n; i++) {
+            int bit = n >> 1;
+            for (; (j & bit) != 0; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j) {
+                double tr = real[i]; real[i] = real[j]; real[j] = tr;
+                double ti = imag[i]; imag[i] = imag[j]; imag[j] = ti;
+            }
+        }
+        for (int len = 2; len <= n; len <<= 1) {
+            double ang = -2.0 * Math.PI / len;
+            double wlenR = Math.Cos(ang);
+            double wlenI = Math.Sin(ang);
+            int half = len >> 1;
+            for (int i = 0; i < n; i += len) {
+                double wR = 1.0, wI = 0.0;
+                for (int j = 0; j < half; j++) {
+                    int u = i + j;
+                    int v = u + half;
+                    double vR = real[v] * wR - imag[v] * wI;
+                    double vI = real[v] * wI + imag[v] * wR;
+                    real[v] = real[u] - vR;
+                    imag[v] = imag[u] - vI;
+                    real[u] += vR;
+                    imag[u] += vI;
+                    double nextWR = wR * wlenR - wI * wlenI;
+                    wI = wR * wlenI + wI * wlenR;
+                    wR = nextWR;
+                }
+            }
+        }
+    }
+
+    private void CaptureLoop() {
+        CoInitializeEx(IntPtr.Zero, 0); // COINIT_MULTITHREADED
+        double[] fftR = new double[FftSize];
+        double[] fftI = new double[FftSize];
+        double[] smoothBands = new double[BandCount];
+        double agcPeak = 0.025;
+
+        try {
+            while (_running) {
+                if (!Enabled) {
+                    CaptureActive = false;
+                    DecayToSilence();
+                    Thread.Sleep(200);
+                    continue;
+                }
+
+                IAudioClient client = null;
+                IAudioCaptureClient cap = null;
+                try {
+                    var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+                    IMMDevice device;
+                    int hr = enumerator.GetDefaultAudioEndpoint(0, 0, out device);
+                    if (hr != 0 || device == null) {
+                        CaptureActive = false;
+                        DecayToSilence();
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+
+                    object clientObj;
+                    Guid iidClient = IID_IAudioClient;
+                    hr = device.Activate(ref iidClient, 23, IntPtr.Zero, out clientObj);
+                    if (hr != 0 || clientObj == null) {
+                        CaptureActive = false;
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+                    client = (IAudioClient)clientObj;
+
+                    IntPtr fmtPtr;
+                    hr = client.GetMixFormat(out fmtPtr);
+                    if (hr != 0 || fmtPtr == IntPtr.Zero) {
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+
+                    ushort wFormatTag = (ushort)Marshal.ReadInt16(fmtPtr, 0);
+                    ushort nChannels = (ushort)Marshal.ReadInt16(fmtPtr, 2);
+                    int sampleRate = Marshal.ReadInt32(fmtPtr, 4);
+                    ushort bitsPerSample = (ushort)Marshal.ReadInt16(fmtPtr, 14);
+                    bool isFloat = (wFormatTag == 3);
+                    if (wFormatTag == 0xFFFE) {
+                        byte[] guidBytes = new byte[16];
+                        Marshal.Copy(IntPtr.Add(fmtPtr, 24), guidBytes, 0, 16);
+                        isFloat = (new Guid(guidBytes) == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
+                    }
+
+                    // AUDCLNT_SHAREMODE_SHARED = 0, AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000
+                    hr = client.Initialize(0, 0x00020000, 1000000, 0, fmtPtr, IntPtr.Zero);
+                    CoTaskMemFree(fmtPtr);
+                    if (hr != 0 || nChannels == 0 || sampleRate <= 0) {
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+
+                    object capObj;
+                    Guid iidCap = IID_IAudioCaptureClient;
+                    hr = client.GetService(ref iidCap, out capObj);
+                    if (hr != 0 || capObj == null) {
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+                    cap = (IAudioCaptureClient)capObj;
+
+                    hr = client.Start();
+                    if (hr != 0) {
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+
+                    CaptureActive = true;
+                    int silentTicks = 0;
+                    float[] floatBuf = new float[8192];
+                    short[] pcm16Buf = new short[8192];
+
+                    while (_running && Enabled) {
+                        uint pkt = 0;
+                        hr = cap.GetNextPacketSize(out pkt);
+                        if (hr != 0) break; // Device invalidated or stopped -> reconnect
+
+                        bool gotAudio = false;
+                        while (pkt > 0 && _running && Enabled) {
+                            IntPtr dataPtr;
+                            uint frames, flags;
+                            ulong dp, qp;
+                            hr = cap.GetBuffer(out dataPtr, out frames, out flags, out dp, out qp);
+                            if (hr != 0) { pkt = 0; break; }
+
+                            int totalSamples = (int)(frames * nChannels);
+                            bool isSilentFlag = (flags & 2) != 0;
+
+                            if (isSilentFlag) {
+                                for (int f = 0; f < frames; f++) {
+                                    _ring[_ringPos] = 0.0;
+                                    _ringPos = (_ringPos + 1) & (FftSize - 1);
+                                }
+                            } else if (isFloat && bitsPerSample == 32) {
+                                if (floatBuf.Length < totalSamples) floatBuf = new float[totalSamples];
+                                Marshal.Copy(dataPtr, floatBuf, 0, totalSamples);
+                                double invCh = 1.0 / nChannels;
+                                for (int f = 0, idx = 0; f < frames; f++) {
+                                    double sum = 0;
+                                    for (int c = 0; c < nChannels; c++) sum += floatBuf[idx++];
+                                    _ring[_ringPos] = sum * invCh;
+                                    _ringPos = (_ringPos + 1) & (FftSize - 1);
+                                }
+                                gotAudio = true;
+                            } else if (!isFloat && bitsPerSample == 16) {
+                                if (pcm16Buf.Length < totalSamples) pcm16Buf = new short[totalSamples];
+                                Marshal.Copy(dataPtr, pcm16Buf, 0, totalSamples);
+                                double invCh = 1.0 / (nChannels * 32768.0);
+                                for (int f = 0, idx = 0; f < frames; f++) {
+                                    double sum = 0;
+                                    for (int c = 0; c < nChannels; c++) sum += pcm16Buf[idx++];
+                                    _ring[_ringPos] = sum * invCh;
+                                    _ringPos = (_ringPos + 1) & (FftSize - 1);
+                                }
+                                gotAudio = true;
+                            }
+
+                            cap.ReleaseBuffer(frames);
+                            hr = cap.GetNextPacketSize(out pkt);
+                            if (hr != 0) break;
+                        }
+
+                        if (!gotAudio) {
+                            silentTicks++;
+                            if (silentTicks >= 4) {
+                                agcPeak = Math.Max(0.012, agcPeak * 0.96);
+                                for (int b = 0; b < BandCount; b++) smoothBands[b] *= 0.78;
+                                DecayToSilence();
+                            }
+                            Thread.Sleep(22);
+                            continue;
+                        }
+
+                        silentTicks = 0;
+                        double rmsSq = 0;
+                        for (int i = 0; i < FftSize; i++) {
+                            double s = _ring[(_ringPos + i) & (FftSize - 1)];
+                            rmsSq += s * s;
+                            fftR[i] = s * _hann[i];
+                            fftI[i] = 0.0;
+                        }
+                        double rms = Math.Sqrt(rmsSq / FftSize);
+                        if (rms < 0.00025) {
+                            for (int b = 0; b < BandCount; b++) smoothBands[b] *= 0.75;
+                            DecayToSilence();
+                            Thread.Sleep(22);
+                            continue;
+                        }
+
+                        ComputeFft(fftR, fftI);
+
+                        double binHz = (double)sampleRate / FftSize;
+                        double frameMax = 0.0;
+                        double[] rawBands = new double[BandCount];
+
+                        for (int b = 0; b < BandCount; b++) {
+                            int lo = Math.Max(1, (int)Math.Floor(BandEdgesHz[b] / binHz));
+                            int hi = Math.Min((FftSize / 2) - 1, (int)Math.Ceiling(BandEdgesHz[b + 1] / binHz));
+                            if (hi < lo) hi = lo;
+
+                            double sumPow = 0.0;
+                            int cnt = 0;
+                            for (int k = lo; k <= hi; k++) {
+                                double mag = Math.Sqrt(fftR[k] * fftR[k] + fftI[k] * fftI[k]) / (FftSize * 0.5);
+                                sumPow += mag * mag;
+                                cnt++;
+                            }
+                            double bandRms = cnt > 0 ? Math.Sqrt(sumPow / cnt) : 0.0;
+                            // Pink-spectrum tilt compensation so mids/highs stay visually expressive
+                            double centerHz = Math.Sqrt(BandEdgesHz[b] * BandEdgesHz[b + 1]);
+                            double tilt = Math.Pow(centerHz / 120.0, 0.36);
+                            double weighted = bandRms * tilt;
+                            rawBands[b] = weighted;
+                            if (weighted > frameMax) frameMax = weighted;
+                        }
+
+                        // Adaptive Auto-Gain Control: tracks quiet BGM and loud music smoothly
+                        if (frameMax > agcPeak) {
+                            agcPeak = agcPeak * 0.65 + frameMax * 0.35;
+                        } else {
+                            agcPeak = Math.Max(0.010, agcPeak * 0.992);
+                        }
+
+                        lock (_lock) {
+                            for (int b = 0; b < BandCount; b++) {
+                                double norm = rawBands[b] / (agcPeak * 1.05);
+                                // Perceptual log compression for punchy musical response
+                                double curved = Math.Log10(1.0 + norm * 9.0);
+                                double clamped = Math.Max(0.04, Math.Min(0.98, curved));
+                                double alpha = clamped > smoothBands[b] ? 0.58 : 0.24;
+                                smoothBands[b] += (clamped - smoothBands[b]) * alpha;
+                                _bands[b] = smoothBands[b];
+                            }
+                        }
+
+                        Thread.Sleep(22);
+                    }
+                } catch {
+                    CaptureActive = false;
+                    DecayToSilence();
+                    Thread.Sleep(1000);
+                } finally {
+                    try { if (client != null) client.Stop(); } catch {}
+                    try { if (cap != null) Marshal.ReleaseComObject(cap); } catch {}
+                    try { if (client != null) Marshal.ReleaseComObject(client); } catch {}
+                }
+            }
+        } finally {
+            CaptureActive = false;
+            CoUninitialize();
+        }
+    }
+}
 
 public class ObsNcmHttpServer {
     private HttpListener _listener;
     private Thread _thread;
     private volatile bool _running = false;
     private readonly object _lock = new object();
+    public readonly WasapiSpectrumAnalyzer Spectrum = new WasapiSpectrumAnalyzer();
+    private int _sseClients = 0;
 
     public bool Active = false;
     public string Status = "stopped";
@@ -187,6 +563,7 @@ public class ObsNcmHttpServer {
             _listener.Prefixes.Add("http://127.0.0.1:" + port + "/");
             _listener.Start();
             _running = true;
+            Spectrum.Start();
             _thread = new Thread(ListenLoop);
             _thread.IsBackground = true;
             _thread.Start();
@@ -198,14 +575,16 @@ public class ObsNcmHttpServer {
 
     public void Stop() {
         _running = false;
+        Spectrum.Stop();
         try { if (_listener != null) _listener.Stop(); } catch {}
         try { if (_listener != null) _listener.Close(); } catch {}
     }
 
-    public void SetConfig(string lyricsMode, long offsetMs) {
+    public void SetConfig(string lyricsMode, long offsetMs, bool realSpectrum) {
         lock (_lock) {
             if (!string.IsNullOrEmpty(lyricsMode)) LyricsMode = lyricsMode;
             LyricOffsetMs = offsetMs;
+            Spectrum.Enabled = realSpectrum;
             UpdatedAtMs = GetUnixMs();
         }
     }
@@ -343,57 +722,96 @@ public class ObsNcmHttpServer {
                 if (!_running) break;
                 continue;
             }
-            try {
-                var req = ctx.Request;
-                var resp = ctx.Response;
-                resp.Headers.Add("Access-Control-Allow-Origin", "*");
-                resp.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                resp.Headers.Add("Access-Control-Allow-Headers", "Content-Type");
-                resp.Headers.Add("Access-Control-Allow-Private-Network", "true");
-                resp.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate");
+            var captured = ctx;
+            ThreadPool.QueueUserWorkItem(_ => HandleRequest(captured));
+        }
+    }
 
-                if (req.HttpMethod == "OPTIONS") {
-                    resp.StatusCode = 204;
-                    resp.Close();
-                    continue;
-                }
+    private void HandleRequest(HttpListenerContext ctx) {
+        try {
+            var req = ctx.Request;
+            var resp = ctx.Response;
+            resp.Headers.Add("Access-Control-Allow-Origin", "*");
+            resp.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            resp.Headers.Add("Access-Control-Allow-Headers", "Content-Type");
+            resp.Headers.Add("Access-Control-Allow-Private-Network", "true");
+            resp.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate");
 
-                string path = (req.Url.AbsolutePath ?? "/").ToLowerInvariant();
-                string body = "{\"ok\":true}";
-
-                if (path == "/now-playing" || path == "/state" || path == "/") {
-                    body = BuildNowPlayingJson();
-                } else if (path == "/health") {
-                    body = "{\"ok\":true,\"pid\":" + Process.GetCurrentProcess().Id + "}";
-                } else if (path == "/control") {
-                    string action = req.QueryString["action"] ?? "";
-                    if (action == "reset") {
-                        ResetClockToZero();
-                        body = "{\"ok\":true,\"action\":\"reset\"}";
-                    } else if (action == "nudge") {
-                        long delta = 0;
-                        long.TryParse(req.QueryString["delta"] ?? "0", out delta);
-                        lock (_lock) { RuntimeNudgeMs += delta; }
-                        body = "{\"ok\":true,\"action\":\"nudge\",\"delta\":" + delta + "}";
-                    } else {
-                        body = "{\"ok\":false,\"error\":\"unknown_action\"}";
-                    }
-                } else if (path == "/shutdown") {
-                    ShutdownRequested = true;
-                    body = "{\"ok\":true,\"shutdown\":true}";
-                } else {
-                    resp.StatusCode = 404;
-                    body = "{\"ok\":false,\"error\":\"not_found\"}";
-                }
-
-                byte[] bytes = Encoding.UTF8.GetBytes(body);
-                resp.ContentType = "application/json; charset=utf-8";
-                resp.ContentLength64 = bytes.Length;
-                resp.OutputStream.Write(bytes, 0, bytes.Length);
+            if (req.HttpMethod == "OPTIONS") {
+                resp.StatusCode = 204;
                 resp.Close();
-            } catch {
-                try { if (ctx != null) ctx.Response.Close(); } catch {}
+                return;
             }
+
+            string path = (req.Url.AbsolutePath ?? "/").ToLowerInvariant();
+
+            if (path == "/spectrum-stream") {
+                if (Interlocked.Increment(ref _sseClients) > 8) {
+                    Interlocked.Decrement(ref _sseClients);
+                    resp.StatusCode = 503;
+                    resp.Close();
+                    return;
+                }
+                try {
+                    resp.ContentType = "text/event-stream; charset=utf-8";
+                    resp.SendChunked = true;
+                    var stream = resp.OutputStream;
+                    while (_running && !ShutdownRequested) {
+                        string line = Spectrum.Enabled && Spectrum.CaptureActive
+                            ? "data: " + Spectrum.FormatBandsArray() + "\n\n"
+                            : "data: null\n\n";
+                        byte[] chunk = Encoding.UTF8.GetBytes(line);
+                        stream.Write(chunk, 0, chunk.Length);
+                        stream.Flush();
+                        Thread.Sleep(33);
+                    }
+                } catch {
+                    // Client disconnected
+                } finally {
+                    Interlocked.Decrement(ref _sseClients);
+                    try { resp.Close(); } catch {}
+                }
+                return;
+            }
+
+            string body = "{\"ok\":true}";
+
+            if (path == "/now-playing" || path == "/state" || path == "/") {
+                body = BuildNowPlayingJson();
+            } else if (path == "/spectrum") {
+                body = "{\"ok\":true,\"enabled\":" + (Spectrum.Enabled ? "true" : "false")
+                    + ",\"active\":" + (Spectrum.CaptureActive ? "true" : "false")
+                    + ",\"bands\":" + Spectrum.FormatBandsArray() + "}";
+            } else if (path == "/health") {
+                body = "{\"ok\":true,\"pid\":" + Process.GetCurrentProcess().Id + "}";
+            } else if (path == "/control") {
+                string action = req.QueryString["action"] ?? "";
+                if (action == "reset") {
+                    ResetClockToZero();
+                    body = "{\"ok\":true,\"action\":\"reset\"}";
+                } else if (action == "nudge") {
+                    long delta = 0;
+                    long.TryParse(req.QueryString["delta"] ?? "0", out delta);
+                    lock (_lock) { RuntimeNudgeMs += delta; }
+                    body = "{\"ok\":true,\"action\":\"nudge\",\"delta\":" + delta + "}";
+                } else {
+                    body = "{\"ok\":false,\"error\":\"unknown_action\"}";
+                }
+            } else if (path == "/shutdown") {
+                ShutdownRequested = true;
+                body = "{\"ok\":true,\"shutdown\":true}";
+            } else {
+                resp.StatusCode = 404;
+                body = "{\"ok\":false,\"error\":\"not_found\"}";
+            }
+
+            byte[] bytes = Encoding.UTF8.GetBytes(body);
+            resp.ContentType = "application/json; charset=utf-8";
+            resp.ContentLength64 = bytes.Length;
+            resp.OutputStream.Write(bytes, 0, bytes.Length);
+            resp.Close();
+        } catch {
+            try { if (ctx != null) ctx.Response.Close(); } catch {}
         }
     }
 }
@@ -656,7 +1074,8 @@ try {
           $cjson = [System.IO.File]::ReadAllText($ConfigPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
           if ($cjson.shutdown -eq $true) { break }
           $ncmOnly = [bool]$cjson.ncmOnly
-          $server.SetConfig([string]$cjson.lyricsMode, [long]$cjson.lyricOffsetMs)
+          $realSpec = if ($null -ne $cjson.realSpectrum) { [bool]$cjson.realSpectrum } else { $true }
+          $server.SetConfig([string]$cjson.lyricsMode, [long]$cjson.lyricOffsetMs, $realSpec)
           if ($lastResetNonce -ge 0 -and [int]$cjson.resetNonce -ne $lastResetNonce) {
             $server.ResetClockToZero()
           }
@@ -875,6 +1294,7 @@ function script_defaults(settings)
   obs.obs_data_set_default_string(settings, "lyrics_mode", "single")
   obs.obs_data_set_default_int(settings, "lyric_offset_ms", 0)
   obs.obs_data_set_default_bool(settings, "ncm_only", true)
+  obs.obs_data_set_default_bool(settings, "real_spectrum", true)
   obs.obs_data_set_default_int(settings, "port", 18630)
 end
 
@@ -907,6 +1327,7 @@ function script_properties()
 
   obs.obs_properties_add_int_slider(props, "lyric_offset_ms", "歌词时间微调 ms (Lyric Offset)", -5000, 5000, 100)
   obs.obs_properties_add_bool(props, "ncm_only", "仅监听网易云音乐 (NetEase Only)")
+  obs.obs_properties_add_bool(props, "real_spectrum", "启用真实音乐频谱 (Real-Time Audio FFT)")
   obs.obs_properties_add_int(props, "port", "本地端口 (Local Port)", 1024, 65535, 1)
 
   obs.obs_properties_add_button(props, "btn_reset_sync", "从头同步歌词 (Reset Lyric Clock to 00:00)", on_reset_sync_clicked)
@@ -923,6 +1344,7 @@ function script_update(settings)
   if cfg.lyrics_mode == "" then cfg.lyrics_mode = "single" end
   cfg.lyric_offset_ms = obs.obs_data_get_int(settings, "lyric_offset_ms")
   cfg.ncm_only = obs.obs_data_get_bool(settings, "ncm_only")
+  cfg.real_spectrum = obs.obs_data_get_bool(settings, "real_spectrum")
 
   local need_restart = (new_enabled ~= bridge_state.running) or (new_enabled and new_port ~= bridge_state.port)
   cfg.enabled = new_enabled

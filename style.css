@@ -2016,9 +2016,9 @@ body:not(.mode-full).music-active .overlay-container {
 }
 
 .music-panel {
-  flex: 0 1 auto;
+  flex: 0 0 560px;
+  width: 560px;
   min-inline-size: 0;
-  max-width: 700px;
   height: 70px;
   display: flex;
   align-items: center;
@@ -2036,6 +2036,11 @@ body:not(.mode-full).music-active .overlay-container {
     translate ease-out;
   transition-duration: 0.3s;
   transition-behavior: allow-discrete;
+}
+
+.music-panel.has-lyrics {
+  flex: 0 0 640px;
+  width: 640px;
 }
 
 .music-panel:where([hidden], [data-closing]) {
@@ -2308,11 +2313,18 @@ body:not(.mode-full).music-active .overlay-container {
 /* Sits at the left of the unified Bottom Dock Bar (order: 0) alongside Notice & Game Title */
 body.mode-full .music-panel {
   order: 0;
-  flex: 0 1 auto;
-  max-width: 900px;
+  flex: 0 0 620px;
+  width: 620px;
+  max-width: 620px;
   height: 88px;
   padding: 0 20px;
   border-radius: 18px;
+}
+
+body.mode-full .music-panel.has-lyrics {
+  flex: 0 0 780px;
+  width: 780px;
+  max-width: 780px;
 }
 
 body.mode-full .music-badge {

@@ -24,6 +24,12 @@ const state = {
   lyricsPreference: "auto", // Options: "auto" (follow OBS script) | "single" | "bilingual" | "off"
   musicApi: "http://127.0.0.1:18630/now-playing",
   musicOffsetMs: 0,
+  vuMode: "auto", // Options: "auto" (real WASAPI FFT when bridge active, fallback to sim) | "real" | "simulated"
+  realSpectrum: {
+    active: false,
+    bands: new Float32Array(12).fill(0.06),
+    lastFrameAt: 0
+  },
   music: {
     active: false,
     status: "stopped",
@@ -75,7 +81,8 @@ let lastCssValues = {
   music: undefined,
   musicLyrics: undefined,
   musicApi: undefined,
-  musicOffset: undefined
+  musicOffset: undefined,
+  vuMode: undefined
 };
 
 function readObsCustomCss() {
@@ -201,6 +208,18 @@ function readObsCustomCss() {
     }
   }
 
+  // 12. --vu-mode ("auto" | "real" | "simulated")
+  let rawVuMode = rootStyle.getPropertyValue('--vu-mode');
+  if (rawVuMode) {
+    let cleanVuMode = rawVuMode.trim().replace(/^["']|["']$/g, '').toLowerCase();
+    if (cleanVuMode && cleanVuMode !== lastCssValues.vuMode) {
+      lastCssValues.vuMode = cleanVuMode;
+      if (['auto', 'real', 'simulated'].includes(cleanVuMode)) {
+        state.vuMode = cleanVuMode;
+      }
+    }
+  }
+
   updateDisplay();
 }
 
@@ -265,6 +284,10 @@ function initUrlParams() {
   if (params.has('musicOffset')) {
     const offsetVal = parseInt(params.get('musicOffset'), 10);
     if (!Number.isNaN(offsetVal)) state.musicOffsetMs = offsetVal;
+  }
+  if (params.has('vu')) {
+    const v = params.get('vu').trim().toLowerCase();
+    if (['auto', 'real', 'simulated'].includes(v)) state.vuMode = v;
   }
   if (params.has('song')) {
     state.music.manualOverride = true;
@@ -459,22 +482,43 @@ function initClock() {
   setInterval(tick, 250); // Sample at 4Hz for zero-latency response
 }
 
-// Realistic physics-based audio spectrum simulation with organic wave harmonics & floating peak caps
+// Audio spectrum VU meter: uses real-time WASAPI 12-band FFT from OBS bridge when active,
+// falling back smoothly to organic harmonic wave simulation when standalone.
 function initVuMeter() {
   const fills = document.querySelectorAll('.vu-bar-fill');
   const peaks = document.querySelectorAll('.vu-bar-peak');
   if (!fills || fills.length === 0) return;
 
   const barCount = fills.length;
-  const currentScales = new Float32Array(barCount).fill(0.15);
-  const targetScales = new Float32Array(barCount).fill(0.15);
-  const peakScales = new Float32Array(barCount).fill(0.15);
+  const currentScales = new Float32Array(barCount).fill(0.12);
+  const targetScales = new Float32Array(barCount).fill(0.12);
+  const peakScales = new Float32Array(barCount).fill(0.12);
   const peakHoldCounters = new Int16Array(barCount).fill(0);
 
   let phase = 0;
   let beatTimer = 0;
 
+  function isRealSpectrumLive() {
+    if (state.vuMode === 'simulated') return false;
+    return state.realSpectrum.active && (performance.now() - state.realSpectrum.lastFrameAt) < 800;
+  }
+
   function updateTargets() {
+    if (isRealSpectrumLive()) {
+      for (let i = 0; i < barCount; i++) {
+        const v = state.realSpectrum.bands[i] || 0;
+        targetScales[i] = Math.max(0.06, Math.min(0.98, v));
+      }
+      return;
+    }
+
+    if (state.vuMode === 'real') {
+      for (let i = 0; i < barCount; i++) {
+        targetScales[i] = 0.06;
+      }
+      return;
+    }
+
     phase += 0.08;
     beatTimer++;
     const beat = Math.sin(beatTimer * 0.05) > 0.72 ? 0.35 : 0;
@@ -491,15 +535,21 @@ function initVuMeter() {
     }
   }
 
-  setInterval(updateTargets, 60);
+  setInterval(updateTargets, 33);
 
   function renderLoop() {
+    const realLive = isRealSpectrumLive();
+    const attack = realLive ? 0.48 : 0.32;
+    const decay = realLive ? 0.16 : 0.088;
+
     for (let i = 0; i < barCount; i++) {
-      const target = targetScales[i];
+      const target = realLive
+        ? Math.max(0.06, Math.min(0.98, state.realSpectrum.bands[i] || 0))
+        : targetScales[i];
       const current = currentScales[i];
 
       // Fast attack (rise), smooth damped decay (fall)
-      const lerpFactor = target > current ? 0.32 : 0.088;
+      const lerpFactor = target > current ? attack : decay;
       currentScales[i] += (target - current) * lerpFactor;
       const cur = currentScales[i];
 
@@ -508,13 +558,13 @@ function initVuMeter() {
       if (peaks[i]) {
         if (cur > peakScales[i]) {
           peakScales[i] = cur;
-          peakHoldCounters[i] = 12; // Hold at transient peak for 12 frames
+          peakHoldCounters[i] = realLive ? 10 : 12;
         } else {
           if (peakHoldCounters[i] > 0) {
             peakHoldCounters[i]--;
           } else {
             // Gravitational fall
-            peakScales[i] = Math.max(cur, peakScales[i] - 0.016);
+            peakScales[i] = Math.max(cur, peakScales[i] - (realLive ? 0.02 : 0.016));
           }
         }
         const maxH = document.body.classList.contains('mode-full') ? 48 : 32;
@@ -1568,5 +1618,91 @@ function initMusicBridge() {
   }
 
   pollOnce();
+  initSpectrumStream();
   setInterval(renderMusicLyricsTick, 100);
+}
+
+// Persistent 30Hz SSE stream from obs-ncm-bridge.lua for real-time 12-band WASAPI FFT spectrum
+function initSpectrumStream() {
+  if (typeof EventSource === 'undefined') return;
+  let es = null;
+  let currentUrl = '';
+  let reconnectTimer = null;
+
+  function getSpectrumUrl() {
+    try {
+      const base = new URL(state.musicApi);
+      return `${base.origin}/spectrum-stream`;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function closeStream() {
+    if (es) {
+      es.close();
+      es = null;
+    }
+    state.realSpectrum.active = false;
+  }
+
+  function connect() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (state.vuMode === 'simulated') {
+      closeStream();
+      reconnectTimer = setTimeout(connect, 2000);
+      return;
+    }
+
+    const url = getSpectrumUrl();
+    if (!url) {
+      reconnectTimer = setTimeout(connect, 3000);
+      return;
+    }
+
+    closeStream();
+    currentUrl = url;
+
+    try {
+      es = new EventSource(url);
+      es.onmessage = (event) => {
+        if (!event.data || event.data === 'null') {
+          state.realSpectrum.active = false;
+          return;
+        }
+        try {
+          const bands = JSON.parse(event.data);
+          if (Array.isArray(bands) && bands.length >= 12) {
+            for (let i = 0; i < 12; i++) {
+              state.realSpectrum.bands[i] = Number(bands[i]) || 0;
+            }
+            state.realSpectrum.active = true;
+            state.realSpectrum.lastFrameAt = performance.now();
+          }
+        } catch (parseErr) {
+          // Ignore malformed frame
+        }
+      };
+      es.onerror = () => {
+        closeStream();
+        reconnectTimer = setTimeout(connect, 2500);
+      };
+    } catch (err) {
+      closeStream();
+      reconnectTimer = setTimeout(connect, 3000);
+    }
+  }
+
+  // Reconnect automatically if user changes --music-api dynamically
+  setInterval(() => {
+    const expected = getSpectrumUrl();
+    if (es && expected && expected !== currentUrl) {
+      connect();
+    }
+  }, 2000);
+
+  connect();
 }
