@@ -14,6 +14,7 @@ local cfg = {
   lyric_offset_ms = 0,
   ncm_only = true,
   real_spectrum = true,
+  auto_sync_glass = true,
   reset_nonce = 0,
 }
 
@@ -24,8 +25,8 @@ local bridge_state = {
   ps1_path = nil,
   cfg_path = nil,
   bounds_path = nil,
-  last_bounds_str = "",
-  last_bounds_apply_tick = 0,
+  page_bounds = nil,
+  last_applied_map = {},
   shader_synced_logged = false,
   timer_active = false,
 }
@@ -1363,24 +1364,138 @@ try {
 }
 ]==]
 
-local function apply_bounds_to_source_filters(source, cx, cy, w, h, r)
-  if source == nil then return 0 end
+-- ==================== Exact OBS Scene-Transform Matrix Auto-Sync for liquid-glass.shader ====================
+-- Maps live webpage capsule bounds -> Browser Source OBS Transform (pos/scale/bounds/crop/flip)
+-- -> OBS Canvas -> Target Shader Source Inverse Transform (handles scale, move, crop & horizontal flip!)
+
+local function mat2d_identity()
+  return { a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0 }
+end
+
+local function mat2d_from_obs(m)
+  return { a = m.x.x, b = m.y.x, c = m.x.y, d = m.y.y, tx = m.t.x, ty = m.t.y }
+end
+
+local function mat2d_mul(parent_m, child_m)
+  return {
+    a  = parent_m.a * child_m.a  + parent_m.b * child_m.c,
+    b  = parent_m.a * child_m.b  + parent_m.b * child_m.d,
+    c  = parent_m.c * child_m.a  + parent_m.d * child_m.c,
+    d  = parent_m.c * child_m.b  + parent_m.d * child_m.d,
+    tx = parent_m.a * child_m.tx + parent_m.b * child_m.ty + parent_m.tx,
+    ty = parent_m.c * child_m.tx + parent_m.d * child_m.ty + parent_m.ty,
+  }
+end
+
+local function mat2d_apply(m, x, y)
+  return m.a * x + m.b * y + m.tx, m.c * x + m.d * y + m.ty
+end
+
+local function mat2d_invert_apply(m, x, y)
+  local det = m.a * m.d - m.b * m.c
+  if math.abs(det) < 1e-6 then return nil, nil end
+  local dx, dy = x - m.tx, y - m.ty
+  return (m.d * dx - m.b * dy) / det, (-m.c * dx + m.a * dy) / det
+end
+
+local function collect_scene_items(scene, parent_m, out_list, lists_to_release)
+  local items = obs.obs_scene_enum_items(scene)
+  if items == nil then return end
+  table.insert(lists_to_release, items)
+  for _, item in ipairs(items) do
+    local visible = obs.obs_sceneitem_visible(item)
+    local src = obs.obs_sceneitem_get_source(item)
+    if src ~= nil then
+      local raw_m = obs.matrix4()
+      obs.obs_sceneitem_get_draw_transform(item, raw_m)
+      local world_m = mat2d_mul(parent_m, mat2d_from_obs(raw_m))
+
+      if obs.obs_sceneitem_is_group(item) then
+        if visible then
+          local grp_items = obs.obs_sceneitem_group_enum_items(item)
+          if grp_items ~= nil then
+            table.insert(lists_to_release, grp_items)
+            for _, gitem in ipairs(grp_items) do
+              local gvis = obs.obs_sceneitem_visible(gitem)
+              local gsrc = obs.obs_sceneitem_get_source(gitem)
+              if gsrc ~= nil then
+                local graw = obs.matrix4()
+                obs.obs_sceneitem_get_draw_transform(gitem, graw)
+                local gworld = mat2d_mul(world_m, mat2d_from_obs(graw))
+                local gcrop = obs.obs_sceneitem_crop()
+                obs.obs_sceneitem_get_crop(gitem, gcrop)
+                table.insert(out_list, {
+                  item = gitem,
+                  src = gsrc,
+                  visible = gvis,
+                  world_m = gworld,
+                  crop_l = gcrop.left,
+                  crop_t = gcrop.top,
+                  crop_r = gcrop.right,
+                  crop_b = gcrop.bottom,
+                })
+              end
+            end
+          end
+        end
+      else
+        local crop = obs.obs_sceneitem_crop()
+        obs.obs_sceneitem_get_crop(item, crop)
+        table.insert(out_list, {
+          item = item,
+          src = src,
+          visible = visible,
+          world_m = world_m,
+          crop_l = crop.left,
+          crop_t = crop.top,
+          crop_r = crop.right,
+          crop_b = crop.bottom,
+        })
+      end
+    end
+  end
+end
+
+local function is_overlay_browser_source(src)
+  if obs.obs_source_get_id(src) ~= "browser_source" then return false end
+  local s = obs.obs_source_get_settings(src)
+  if s == nil then return false end
+  local url = string.lower(obs.obs_data_get_string(s, "url") or "")
+  local lfile = string.lower(obs.obs_data_get_string(s, "local_file") or "")
+  local bw = obs.obs_data_get_int(s, "width")
+  local bh = obs.obs_data_get_int(s, "height")
+  obs.obs_data_release(s)
+
+  if string.find(url, "obs%-overlay") or string.find(url, "obs%.keita") or string.find(lfile, "obs%-overlay") then
+    return true
+  end
+  return (bw == 3840 and bh == 2160)
+end
+
+local function update_liquid_glass_filters_on_source(src, key_prefix, bx, by, bw, bh, br)
+  if src == nil then return 0 end
   local updated = 0
   pcall(function()
-    obs.obs_source_enum_filters(source, function(parent, flt)
+    obs.obs_source_enum_filters(src, function(parent, flt)
       if flt == nil then return end
       if obs.obs_source_get_id(flt) ~= "shader_filter" then return end
       local s = obs.obs_source_get_settings(flt)
       if s == nil then return end
       local file_name = obs.obs_data_get_string(s, "shader_file_name") or ""
       if string.find(string.lower(file_name), "liquid%-glass") then
-        obs.obs_data_set_double(s, "box_x", cx)
-        obs.obs_data_set_double(s, "box_y", cy)
-        obs.obs_data_set_double(s, "bar_width", w)
-        obs.obs_data_set_double(s, "bar_height", h)
-        obs.obs_data_set_double(s, "corner_radius", r)
-        obs.obs_source_update(flt, s)
-        updated = updated + 1
+        local flt_key = key_prefix .. "|" .. (obs.obs_source_get_name(flt) or "")
+        local sig = string.format("%.1f,%.1f,%.1f,%.1f,%.1f", bx, by, bw, bh, br)
+        if bridge_state.last_applied_map[flt_key] ~= sig then
+          bridge_state.last_applied_map[flt_key] = sig
+          obs.obs_data_set_int(s, "layout_preset", 3)
+          obs.obs_data_set_double(s, "box_x", bx)
+          obs.obs_data_set_double(s, "box_y", by)
+          obs.obs_data_set_double(s, "bar_width", bw)
+          obs.obs_data_set_double(s, "bar_height", bh)
+          obs.obs_data_set_double(s, "corner_radius", br)
+          obs.obs_source_update(flt, s)
+          updated = updated + 1
+        end
       end
       obs.obs_data_release(s)
     end)
@@ -1388,48 +1503,153 @@ local function apply_bounds_to_source_filters(source, cx, cy, w, h, r)
   return updated
 end
 
-local function sync_liquid_glass_bounds()
-  if not bridge_state.running or not bridge_state.bounds_path then return end
-  local f = io.open(bridge_state.bounds_path, "rb")
-  if not f then return end
-  local content = f:read("*a")
-  f:close()
-  if not content or content == "" then return end
+local function read_page_bounds(scene_name)
+  if bridge_state.bounds_path then
+    local f = io.open(bridge_state.bounds_path, "rb")
+    if f then
+      local content = f:read("*a")
+      f:close()
+      if content and content ~= "" then
+        local cx, cy, w, h, r = content:match("^([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+)")
+        cx, cy, w, h, r = tonumber(cx), tonumber(cy), tonumber(w), tonumber(h), tonumber(r)
+        if cx and cy and w and h and r and w > 10 and h > 10 then
+          bridge_state.page_bounds = { cx = cx, cy = cy, w = w, h = h, r = r }
+        end
+      end
+    end
+  end
 
-  bridge_state.last_bounds_apply_tick = bridge_state.last_bounds_apply_tick + 1
-  local force_rescan = (bridge_state.last_bounds_apply_tick % 75 == 0)
-  if content == bridge_state.last_bounds_str and not force_rescan then
+  if bridge_state.page_bounds then
+    return bridge_state.page_bounds
+  end
+
+  -- Smart fallback before Browser Source sends its first live report
+  local lower = string.lower(scene_name or "")
+  local is_full = string.find(lower, "%[full%]") or string.find(lower, "【full】")
+  if is_full then
+    return { cx = 2590, cy = 2058, w = 2400, h = 104, r = 26 }
+  end
+  return { cx = 1920, cy = 72, w = 1960, h = 88, r = 20 }
+end
+
+local function sync_liquid_glass_bounds()
+  if not bridge_state.running or not cfg.auto_sync_glass then return end
+
+  local scene_src = obs.obs_frontend_get_current_scene()
+  if scene_src == nil then return end
+  local scene_name = obs.obs_source_get_name(scene_src) or ""
+  local scene = obs.obs_scene_from_source(scene_src)
+  if scene == nil then
+    for _, lst in ipairs(lists_to_release) do
+    obs.sceneitem_list_release(lst)
+  end
+  obs.obs_source_release(scene_src)
     return
   end
 
-  local cx, cy, w, h, r = content:match("^([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+)")
-  cx, cy, w, h, r = tonumber(cx), tonumber(cy), tonumber(w), tonumber(h), tonumber(r)
-  if not (cx and cy and w and h and r) then return end
+  local pb = read_page_bounds(scene_name)
+  local entries = {}
+  local lists_to_release = {}
+  collect_scene_items(scene, mat2d_identity(), entries, lists_to_release)
 
-  bridge_state.last_bounds_str = content
+  -- 1. Find the visible Overlay Browser Source in the active scene
+  local ov_entry = nil
+  for _, e in ipairs(entries) do
+    if e.visible and is_overlay_browser_source(e.src) then
+      ov_entry = e
+      break
+    end
+  end
+
+  -- 2. Transform webpage capsule rect into exact OBS Canvas coordinates
+  local can_x0, can_y0, can_x1, can_y1
+  local can_r = pb.r
+
+  if ov_entry ~= nil then
+    local bw = obs.obs_source_get_width(ov_entry.src)
+    local bh = obs.obs_source_get_height(ov_entry.src)
+    if bw <= 0 then bw = 3840 end
+    if bh <= 0 then bh = 2160 end
+
+    local sx = bw / 3840.0
+    local sy = bh / 2160.0
+    local lx0 = (pb.cx - pb.w * 0.5) * sx - ov_entry.crop_l
+    local ly0 = (pb.cy - pb.h * 0.5) * sy - ov_entry.crop_t
+    local lx1 = (pb.cx + pb.w * 0.5) * sx - ov_entry.crop_l
+    local ly1 = (pb.cy + pb.h * 0.5) * sy - ov_entry.crop_t
+
+    local ax, ay = mat2d_apply(ov_entry.world_m, lx0, ly0)
+    local bx, by = mat2d_apply(ov_entry.world_m, lx1, ly0)
+    local cx, cy = mat2d_apply(ov_entry.world_m, lx0, ly1)
+    local dx, dy = mat2d_apply(ov_entry.world_m, lx1, ly1)
+
+    can_x0 = math.min(ax, bx, cx, dx)
+    can_y0 = math.min(ay, by, cy, dy)
+    can_x1 = math.max(ax, bx, cx, dx)
+    can_y1 = math.max(ay, by, cy, dy)
+
+    local ov_scale_y = math.sqrt(ov_entry.world_m.b * ov_entry.world_m.b + ov_entry.world_m.d * ov_entry.world_m.d)
+    can_r = pb.r * sy * ov_scale_y
+  else
+    can_x0 = pb.cx - pb.w * 0.5
+    can_y0 = pb.cy - pb.h * 0.5
+    can_x1 = pb.cx + pb.w * 0.5
+    can_y1 = pb.cy + pb.h * 0.5
+  end
+
   local total_updated = 0
 
-  local sources = obs.obs_enum_sources()
-  if sources ~= nil then
-    for _, src in ipairs(sources) do
-      total_updated = total_updated + apply_bounds_to_source_filters(src, cx, cy, w, h, r)
+  -- 3. Map OBS Canvas rect into each scene item's own pre-transform shader UV space (handles move/scale/crop/flip!)
+  for idx, e in ipairs(entries) do
+    local sw = obs.obs_source_get_width(e.src)
+    local sh = obs.obs_source_get_height(e.src)
+    if sw > 0 and sh > 0 then
+      local p1x, p1y = mat2d_invert_apply(e.world_m, can_x0, can_y0)
+      local p2x, p2y = mat2d_invert_apply(e.world_m, can_x1, can_y0)
+      local p3x, p3y = mat2d_invert_apply(e.world_m, can_x0, can_y1)
+      local p4x, p4y = mat2d_invert_apply(e.world_m, can_x1, can_y1)
+      if p1x and p2x and p3x and p4x then
+        local u0 = (math.min(p1x, p2x, p3x, p4x) + e.crop_l) / sw
+        local v0 = (math.min(p1y, p2y, p3y, p4y) + e.crop_t) / sh
+        local u1 = (math.max(p1x, p2x, p3x, p4x) + e.crop_l) / sw
+        local v1 = (math.max(p1y, p2y, p3y, p4y) + e.crop_t) / sh
+
+        local ref_x = ((u0 + u1) * 0.5) * 3840.0
+        local ref_y = ((v0 + v1) * 0.5) * 2160.0
+        local ref_w = math.max(10.0, (u1 - u0) * 3840.0)
+        local ref_h = math.max(10.0, (v1 - v0) * 2160.0)
+        local bg_scale_y = math.sqrt(e.world_m.b * e.world_m.b + e.world_m.d * e.world_m.d)
+        local ref_r = (bg_scale_y > 1e-4) and ((can_r / bg_scale_y) / sh * 2160.0) or pb.r
+
+        local key_prefix = scene_name .. "|item|" .. (obs.obs_source_get_name(e.src) or tostring(idx))
+        total_updated = total_updated + update_liquid_glass_filters_on_source(e.src, key_prefix, ref_x, ref_y, ref_w, ref_h, ref_r)
+      end
     end
-    obs.source_list_release(sources)
   end
 
-  local scenes = obs.obs_frontend_get_scenes()
-  if scenes ~= nil then
-    for _, scn in ipairs(scenes) do
-      total_updated = total_updated + apply_bounds_to_source_filters(scn, cx, cy, w, h, r)
-    end
-    obs.source_list_release(scenes)
+  -- 4. Also support liquid-glass.shader attached directly to the Scene itself
+  local ovi = obs.obs_video_info()
+  if obs.obs_get_video_info(ovi) and ovi.base_width > 0 and ovi.base_height > 0 then
+    local sx = 3840.0 / ovi.base_width
+    local sy = 2160.0 / ovi.base_height
+    local ref_x = ((can_x0 + can_x1) * 0.5) * sx
+    local ref_y = ((can_y0 + can_y1) * 0.5) * sy
+    local ref_w = math.max(10.0, (can_x1 - can_x0) * sx)
+    local ref_h = math.max(10.0, (can_y1 - can_y0) * sy)
+    local ref_r = can_r * sy
+    total_updated = total_updated + update_liquid_glass_filters_on_source(scene_src, scene_name .. "|scene", ref_x, ref_y, ref_w, ref_h, ref_r)
   end
+
+  for _, lst in ipairs(lists_to_release) do
+    obs.sceneitem_list_release(lst)
+  end
+  obs.obs_source_release(scene_src)
 
   if total_updated > 0 and not bridge_state.shader_synced_logged then
     bridge_state.shader_synced_logged = true
     obs.script_log(obs.LOG_INFO, string.format(
-      "[NCM Bridge] Auto-synced %d liquid-glass.shader filter(s) to overlay bounds (cx=%.1f, cy=%.1f, %.1fx%.1f, r=%.1f)",
-      total_updated, cx, cy, w, h, r
+      "[NCM Bridge] Live OBS transform sync active on scene [%s] (canvas=%.0f,%.0f %.0fx%.0f)",
+      scene_name, (can_x0 + can_x1) * 0.5, (can_y0 + can_y1) * 0.5, can_x1 - can_x0, can_y1 - can_y0
     ))
   end
 end
@@ -1455,7 +1675,8 @@ local function stop_bridge()
   bridge_state.running = false
   bridge_state.port = nil
   bridge_state.bounds_path = nil
-  bridge_state.last_bounds_str = ""
+  bridge_state.page_bounds = nil
+  bridge_state.last_applied_map = {}
   bridge_state.shader_synced_logged = false
 end
 
@@ -1533,6 +1754,7 @@ function script_defaults(settings)
   obs.obs_data_set_default_int(settings, "lyric_offset_ms", 0)
   obs.obs_data_set_default_bool(settings, "ncm_only", true)
   obs.obs_data_set_default_bool(settings, "real_spectrum", true)
+  obs.obs_data_set_default_bool(settings, "auto_sync_glass", true)
   obs.obs_data_set_default_int(settings, "port", 18630)
 end
 
@@ -1566,6 +1788,7 @@ function script_properties()
   obs.obs_properties_add_int_slider(props, "lyric_offset_ms", "歌词时间微调 ms (Lyric Offset)", -5000, 5000, 100)
   obs.obs_properties_add_bool(props, "ncm_only", "仅监听网易云音乐 (NetEase Only)")
   obs.obs_properties_add_bool(props, "real_spectrum", "启用真实音乐频谱 (Real-Time Audio FFT)")
+  obs.obs_properties_add_bool(props, "auto_sync_glass", "液态玻璃自动追踪悬浮窗位置/缩放 (Auto-Sync Glass)")
   obs.obs_properties_add_int(props, "port", "本地端口 (Local Port)", 1024, 65535, 1)
 
   obs.obs_properties_add_button(props, "btn_reset_sync", "从头同步歌词 (Reset Lyric Clock to 00:00)", on_reset_sync_clicked)
@@ -1583,6 +1806,7 @@ function script_update(settings)
   cfg.lyric_offset_ms = obs.obs_data_get_int(settings, "lyric_offset_ms")
   cfg.ncm_only = obs.obs_data_get_bool(settings, "ncm_only")
   cfg.real_spectrum = obs.obs_data_get_bool(settings, "real_spectrum")
+  cfg.auto_sync_glass = obs.obs_data_get_bool(settings, "auto_sync_glass")
 
   local need_restart = (new_enabled ~= bridge_state.running) or (new_enabled and new_port ~= bridge_state.port)
   cfg.enabled = new_enabled
