@@ -545,11 +545,26 @@ function initVuMeter() {
     return state.realSpectrum.active && (performance.now() - state.realSpectrum.lastFrameAt) < 800;
   }
 
+  function sampleRealBand(barIndex) {
+    const src = state.realSpectrum.bands;
+    const srcLen = src.length;
+    const start = Math.floor((barIndex * srcLen) / barCount);
+    const end = Math.max(start + 1, Math.floor(((barIndex + 1) * srcLen) / barCount));
+    let sum = 0;
+    let peak = 0;
+    for (let k = start; k < end; k++) {
+      const v = src[k] || 0;
+      sum += v;
+      if (v > peak) peak = v;
+    }
+    const avg = sum / (end - start);
+    return peak * 0.65 + avg * 0.35;
+  }
+
   function updateTargets() {
     if (isRealSpectrumLive()) {
       for (let i = 0; i < barCount; i++) {
-        const v = state.realSpectrum.bands[i] || 0;
-        targetScales[i] = Math.max(0.06, Math.min(0.98, v));
+        targetScales[i] = Math.max(0.06, Math.min(0.98, sampleRealBand(i)));
       }
       return;
     }
@@ -586,7 +601,7 @@ function initVuMeter() {
 
     for (let i = 0; i < barCount; i++) {
       const target = realLive
-        ? Math.max(0.06, Math.min(0.98, state.realSpectrum.bands[i] || 0))
+        ? Math.max(0.06, Math.min(0.98, sampleRealBand(i)))
         : targetScales[i];
       const current = currentScales[i];
 
