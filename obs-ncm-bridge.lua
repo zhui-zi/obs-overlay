@@ -27,7 +27,8 @@ local bridge_state = {
   bounds_path = nil,
   page_bounds = nil,
   last_applied_map = {},
-  shader_synced_logged = false,
+  last_logged_scene = "",
+  enum_filters_mode = nil, -- "table" | "byname"
   timer_active = false,
 }
 
@@ -1472,34 +1473,66 @@ local function is_overlay_browser_source(src)
   return (bw == 3840 and bh == 2160)
 end
 
+local COMMON_SHADER_FILTER_NAMES = {
+  "User-defined shader",
+  "用户自定义着色器",
+  "Liquid Glass",
+  "液态玻璃",
+}
+
+local function apply_bounds_to_filter(flt, key_prefix, bx, by, bw, bh, br)
+  if flt == nil then return 0 end
+  if obs.obs_source_get_id(flt) ~= "shader_filter" then return 0 end
+  local s = obs.obs_source_get_settings(flt)
+  if s == nil then return 0 end
+  local updated = 0
+  local file_name = obs.obs_data_get_string(s, "shader_file_name") or ""
+  if string.find(string.lower(file_name), "liquid%-glass") then
+    local flt_key = key_prefix .. "|" .. (obs.obs_source_get_name(flt) or "")
+    local sig = string.format("%.1f,%.1f,%.1f,%.1f,%.1f", bx, by, bw, bh, br)
+    if bridge_state.last_applied_map[flt_key] ~= sig then
+      bridge_state.last_applied_map[flt_key] = sig
+      obs.obs_data_set_int(s, "layout_preset", 3)
+      obs.obs_data_set_double(s, "box_x", bx)
+      obs.obs_data_set_double(s, "box_y", by)
+      obs.obs_data_set_double(s, "bar_width", bw)
+      obs.obs_data_set_double(s, "bar_height", bh)
+      obs.obs_data_set_double(s, "corner_radius", br)
+      obs.obs_source_update(flt, s)
+      updated = 1
+    end
+  end
+  obs.obs_data_release(s)
+  return updated
+end
+
 local function update_liquid_glass_filters_on_source(src, key_prefix, bx, by, bw, bh, br)
   if src == nil then return 0 end
   local updated = 0
-  pcall(function()
-    obs.obs_source_enum_filters(src, function(parent, flt)
-      if flt == nil then return end
-      if obs.obs_source_get_id(flt) ~= "shader_filter" then return end
-      local s = obs.obs_source_get_settings(flt)
-      if s == nil then return end
-      local file_name = obs.obs_data_get_string(s, "shader_file_name") or ""
-      if string.find(string.lower(file_name), "liquid%-glass") then
-        local flt_key = key_prefix .. "|" .. (obs.obs_source_get_name(flt) or "")
-        local sig = string.format("%.1f,%.1f,%.1f,%.1f,%.1f", bx, by, bw, bh, br)
-        if bridge_state.last_applied_map[flt_key] ~= sig then
-          bridge_state.last_applied_map[flt_key] = sig
-          obs.obs_data_set_int(s, "layout_preset", 3)
-          obs.obs_data_set_double(s, "box_x", bx)
-          obs.obs_data_set_double(s, "box_y", by)
-          obs.obs_data_set_double(s, "bar_width", bw)
-          obs.obs_data_set_double(s, "bar_height", bh)
-          obs.obs_data_set_double(s, "corner_radius", br)
-          obs.obs_source_update(flt, s)
-          updated = updated + 1
-        end
+
+  -- Try 1-arg obslua table wrapper obs_source_enum_filters(src) first; fallback to get_filter_by_name
+  if bridge_state.enum_filters_mode ~= "byname" and type(obs.obs_source_enum_filters) == "function" then
+    local ok, filters = pcall(obs.obs_source_enum_filters, src)
+    if ok and type(filters) == "table" then
+      bridge_state.enum_filters_mode = "table"
+      for _, flt in ipairs(filters) do
+        updated = updated + apply_bounds_to_filter(flt, key_prefix, bx, by, bw, bh, br)
       end
-      obs.obs_data_release(s)
-    end)
-  end)
+      obs.source_list_release(filters)
+      return updated
+    else
+      bridge_state.enum_filters_mode = "byname"
+    end
+  end
+
+  -- Reliable fallback for OBS builds where obs_source_enum_filters is not table-wrapped in Lua
+  for _, fname in ipairs(COMMON_SHADER_FILTER_NAMES) do
+    local flt = obs.obs_source_get_filter_by_name(src, fname)
+    if flt ~= nil then
+      updated = updated + apply_bounds_to_filter(flt, key_prefix, bx, by, bw, bh, br)
+      obs.obs_source_release(flt)
+    end
+  end
   return updated
 end
 
@@ -1645,11 +1678,12 @@ local function sync_liquid_glass_bounds()
   end
   obs.obs_source_release(scene_src)
 
-  if total_updated > 0 and not bridge_state.shader_synced_logged then
-    bridge_state.shader_synced_logged = true
+  if total_updated > 0 and bridge_state.last_logged_scene ~= scene_name then
+    bridge_state.last_logged_scene = scene_name
     obs.script_log(obs.LOG_INFO, string.format(
-      "[NCM Bridge] Live OBS transform sync active on scene [%s] (canvas=%.0f,%.0f %.0fx%.0f)",
-      scene_name, (can_x0 + can_x1) * 0.5, (can_y0 + can_y1) * 0.5, can_x1 - can_x0, can_y1 - can_y0
+      "[NCM Bridge] Synced %d liquid-glass.shader filter(s) on scene [%s] (canvas=%.0f,%.0f %.0fx%.0f, mode=%s)",
+      total_updated, scene_name, (can_x0 + can_x1) * 0.5, (can_y0 + can_y1) * 0.5, can_x1 - can_x0, can_y1 - can_y0,
+      tostring(bridge_state.enum_filters_mode or "byname")
     ))
   end
 end
@@ -1677,7 +1711,8 @@ local function stop_bridge()
   bridge_state.bounds_path = nil
   bridge_state.page_bounds = nil
   bridge_state.last_applied_map = {}
-  bridge_state.shader_synced_logged = false
+  bridge_state.last_logged_scene = ""
+  bridge_state.enum_filters_mode = nil
 end
 
 local function start_bridge()
