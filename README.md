@@ -24,9 +24,9 @@
   * Dual-layer vertical glass shine with floating crystal transient peak needles and gravitational falloff physics.
 
 * 🎵 **Zero-Dependency NetEase Cloud Music Now Playing & Optional Synced Lyrics**
-  * Displays currently playing **Song Name + Artist + Spinning Cover Art** from NetEase Cloud Music (even when minimized to the system tray) via a single built-in OBS Lua script (`obs-ncm-bridge.lua`) — **no external third-party software required**.
+  * Integrated natively as a matching bay directly inside the main HUD / Bottom Dock bar alongside the Title & Notice bays — **no separate floating window**, automatically hidden when nothing is playing.
+  * Displays currently playing **Song Name + Artist** from NetEase Cloud Music (even when minimized to the system tray) via a single built-in OBS Lua script (`obs-ncm-bridge.lua`) — **no external third-party software required**.
   * Optional real-time synchronized lyrics (**Off**, **Single Line**, or **Bilingual Original + Translation**) fetched directly from NetEase Cloud Music LRC API with millisecond client-side clock interpolation.
-  * Adapts seamlessly to both **Lightweight Mode** (compact capsule beneath top HUD) and **Full Stage Mode** (docked flush at the bottom-left of the game viewport, leaving the left sidebar 100% clear).
 
 * 🎆 **Bespoke Full-Screen Festive Atmospheres**
   * Stages are custom-crafted across the entire 4K broadcast screen, with specialized layout geometry in Full Mode:
@@ -216,7 +216,7 @@ Because OBS Browser Sources run in a sandboxed Chromium environment, a webpage a
    * **Lyrics Display**: Choose **Off**, **Single Line**, or **Bilingual (Original + Translation)**.
    * **Lyric Offset (ms)**: Fine-tune lyric timing from `-5000ms` to `+5000ms`.
    * **NetEase Only**: Monitors `cloudmusic.exe` via Windows SMTC (works even when NetEase Cloud Music is minimized to the tray). Uncheck to monitor any Windows SMTC player.
-4. Keep your Browser Source pointing to `https://obs.keita.cc/` or local `index.html` — it automatically connects to `http://127.0.0.1:18630/now-playing` and reveals the Music Capsule whenever a song plays.
+4. Keep your Browser Source pointing to `https://obs.keita.cc/` or local `index.html` — it automatically connects to `http://127.0.0.1:18630/now-playing` and reveals the integrated Music Bay inside the main bar whenever a song is playing (and hides it cleanly when paused or stopped).
 
 > **Sync Note**: NetEase Cloud Music 3.x does not publish seek timestamps to Windows SMTC. Lyric timing automatically locks to `00:00` on every track change (and handles pause/resume and single-track repeat). If you launch OBS mid-song, either wait for the next track or click **Reset Lyric Clock (00:00)** in OBS Scripts or the Quick Drawer (`C`).
 

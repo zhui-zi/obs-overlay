@@ -1350,22 +1350,22 @@ function findActiveLyricEntry(lyrics, timeMs) {
   return { idx: foundIdx, line: lyrics[foundIdx] };
 }
 
-let lastRenderedCoverUrl = '';
 let lastRenderedLyricKey = '';
 
 function renderMusicLyricsTick() {
   const m = state.music;
-  const island = document.getElementById('musicIsland');
+  const panel = document.getElementById('musicPanel');
   const lyricsRow = document.getElementById('musicLyricsRow');
   const lyricLineEl = document.getElementById('musicLyricLine');
   const lyricTransEl = document.getElementById('musicLyricTrans');
-  if (!island || !lyricsRow || !lyricLineEl || !lyricTransEl) return;
+  if (!panel || !lyricsRow || !lyricLineEl || !lyricTransEl) return;
 
+  const isPlaying = m.active && Boolean(m.title) && m.status === 'playing';
   const effectiveMode = getEffectiveLyricsMode();
-  const shouldShowLyrics = state.musicMode !== 'off' && m.active && effectiveMode !== 'off';
+  const shouldShowLyrics = state.musicMode !== 'off' && isPlaying && effectiveMode !== 'off';
 
   if (!shouldShowLyrics) {
-    island.classList.remove('has-lyrics');
+    panel.classList.remove('has-lyrics');
     hideAnimatedElement(lyricsRow);
     lastRenderedLyricKey = '';
     return;
@@ -1379,7 +1379,7 @@ function renderMusicLyricsTick() {
     mainText = m.manualLyric || '';
     transText = effectiveMode === 'bilingual' ? (m.manualTrans || '') : '';
     if (!mainText) {
-      island.classList.remove('has-lyrics');
+      panel.classList.remove('has-lyrics');
       hideAnimatedElement(lyricsRow);
       return;
     }
@@ -1390,7 +1390,7 @@ function renderMusicLyricsTick() {
     mainText = '纯音乐 · 请欣赏';
     isHint = true;
   } else if (!Array.isArray(m.lyrics) || m.lyrics.length === 0) {
-    island.classList.remove('has-lyrics');
+    panel.classList.remove('has-lyrics');
     hideAnimatedElement(lyricsRow);
     lastRenderedLyricKey = '';
     return;
@@ -1409,7 +1409,7 @@ function renderMusicLyricsTick() {
     }
   }
 
-  island.classList.add('has-lyrics');
+  panel.classList.add('has-lyrics');
   showAnimatedElement(lyricsRow);
 
   const nextKey = `${isHint ? 'H' : 'L'}|${mainText}|${transText}`;
@@ -1436,27 +1436,23 @@ function renderMusicLyricsTick() {
 }
 
 function renderMusicIsland() {
-  const island = document.getElementById('musicIsland');
-  if (!island) return;
+  const panel = document.getElementById('musicPanel');
+  if (!panel) return;
 
   const m = state.music;
-  const visible = state.musicMode !== 'off' && m.active && Boolean(m.title);
+  // Auto-hide whenever nothing is actively playing
+  const visible = state.musicMode !== 'off' && m.active && Boolean(m.title) && m.status === 'playing';
 
   document.body.classList.toggle('music-active', visible);
-  island.classList.toggle('is-playing', visible && m.status === 'playing');
-  island.classList.toggle('is-paused', visible && m.status !== 'playing');
+  panel.classList.toggle('is-playing', visible);
 
   if (!visible) {
-    hideAnimatedElement(island);
+    panel.classList.remove('has-lyrics');
+    hideAnimatedElement(panel);
     return;
   }
 
-  showAnimatedElement(island);
-
-  const badgeLabel = document.getElementById('musicBadgeLabel');
-  if (badgeLabel) {
-    badgeLabel.textContent = m.status === 'playing' ? '网易云' : '已暂停';
-  }
+  showAnimatedElement(panel);
 
   const titleEl = document.getElementById('musicTitle');
   const artistEl = document.getElementById('musicArtist');
@@ -1472,35 +1468,6 @@ function renderMusicIsland() {
   }
   if (sepEl) {
     sepEl.hidden = !hasArtist;
-  }
-
-  const coverImg = document.getElementById('musicCoverImg');
-  const noteFallback = document.getElementById('musicNoteFallback');
-  const discShell = document.getElementById('musicDiscShell');
-
-  if (coverImg && noteFallback && discShell) {
-    const nextCover = m.coverUrl || '';
-    if (nextCover !== lastRenderedCoverUrl) {
-      lastRenderedCoverUrl = nextCover;
-      if (nextCover) {
-        coverImg.onload = () => {
-          coverImg.hidden = false;
-          noteFallback.hidden = true;
-          discShell.classList.add('has-cover');
-        };
-        coverImg.onerror = () => {
-          coverImg.hidden = true;
-          noteFallback.hidden = false;
-          discShell.classList.remove('has-cover');
-        };
-        coverImg.src = nextCover;
-      } else {
-        coverImg.removeAttribute('src');
-        coverImg.hidden = true;
-        noteFallback.hidden = false;
-        discShell.classList.remove('has-cover');
-      }
-    }
   }
 
   renderMusicLyricsTick();

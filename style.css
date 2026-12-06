@@ -1984,7 +1984,9 @@ body.mode-full .festive-lights-rig {
 }
 
 /* ==========================================================================
-   NetEase Cloud Music Now Playing & Optional Synced Lyrics Capsule
+   Integrated Music Bay: NetEase Cloud Music Now Playing & Optional Lyrics
+   Lives natively inside .overlay-container alongside Notice & Title bays.
+   Automatically hidden when nothing is playing.
    ========================================================================== */
 @property --truncated {
   syntax: "<integer>";
@@ -2004,289 +2006,144 @@ body.mode-full .festive-lights-rig {
   }
 }
 
-.music-island {
-  position: absolute;
-  top: 130px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: fit-content;
-  min-width: 440px;
-  max-width: 1520px;
-  height: 68px;
+/* Smoothly widen Lightweight top capsule when Music Bay is active */
+.overlay-container {
+  transition: width 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body:not(.mode-full).music-active .overlay-container {
+  width: 2760px;
+}
+
+.music-panel {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-width: 700px;
+  height: 70px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 20px 0 12px;
-
-  background: rgba(10, 13, 18, 0.74);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  border-radius: 18px;
-  box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.68),
-    0 0 16px rgba(244, 114, 182, 0.38),
-    0 0 32px rgba(139, 92, 246, 0.34),
-    0 1px 0 rgba(255, 255, 255, 0.08) inset;
-
-  z-index: 98;
-  overflow: visible;
+  padding: 0 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) inset;
+  overflow: hidden;
   opacity: 1;
   translate: 0 0;
   transition:
     display,
     opacity ease-out,
-    translate ease-out,
-    height 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-  transition-duration: 0.36s;
+    translate ease-out;
+  transition-duration: 0.3s;
   transition-behavior: allow-discrete;
 }
 
-.music-island.has-lyrics {
-  height: 102px;
-}
-
-.music-island::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 21px;
-  padding: 3px;
-  background: conic-gradient(
-    from var(--rainbow-angle, 0deg),
-    #fb7185 0%,
-    #a855f7 30%,
-    #4285f4 62%,
-    #f59e0b 85%,
-    #fb7185 100%
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 2;
-  filter:
-    drop-shadow(0 0 5px rgba(244, 114, 182, 0.7))
-    drop-shadow(0 0 14px rgba(139, 92, 246, 0.55));
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .music-island::before {
-    animation: rotate-overlay-rainbow 7.5s linear infinite;
-  }
-}
-
-.music-island:where([hidden], [data-closing]) {
+.music-panel:where([hidden], [data-closing]) {
   opacity: 0;
-  translate: 0 -16px;
+  translate: 0 -6px;
 }
 
-.music-island[hidden] {
+.music-panel[hidden] {
   display: none;
 }
 
 @starting-style {
-  .music-island {
+  .music-panel {
     opacity: 0;
-    translate: 0 -16px;
+    translate: 0 -6px;
   }
 }
 
-/* Cover art / vinyl disc bay */
-.music-cover-bay {
-  flex: 0 0 auto;
-  display: flex;
+/* Rose Crimson Pill Badge — matches .game-badge & .notice-badge identically */
+.music-badge {
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  position: relative;
-  z-index: 5;
-}
-
-.music-disc-shell {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 30% 30%, rgba(251, 113, 133, 0.24), rgba(15, 23, 42, 0.92));
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
-  box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.55),
-    0 0 12px rgba(244, 114, 182, 0.35);
-  overflow: hidden;
-  transition: width 0.28s ease, height 0.28s ease;
-}
-
-.music-island.has-lyrics .music-disc-shell {
-  width: 68px;
-  height: 68px;
-}
-
-.music-cover-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
-  display: block;
-}
-
-.music-cover-img[hidden] {
-  display: none;
+  gap: 10px;
+  padding: 4px 16px;
+  border-radius: 9999px;
+  margin-right: 14px;
+  background: rgba(244, 63, 94, 0.13);
+  border: 1px solid rgba(251, 113, 133, 0.38);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.22), inset 0 0 8px rgba(251, 113, 133, 0.12);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .music-island.is-playing .music-cover-img {
-    animation: music-vinyl-spin 16s linear infinite;
-  }
-  .music-island.is-paused .music-cover-img {
-    animation: music-vinyl-spin 16s linear infinite;
-    animation-play-state: paused;
+  .music-badge {
+    animation: badge-music-glow 3.4s ease-in-out infinite;
   }
 }
 
-@keyframes music-vinyl-spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+@keyframes badge-music-glow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.2), inset 0 0 6px rgba(251, 113, 133, 0.1);
+    border-color: rgba(251, 113, 133, 0.38);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.48), inset 0 0 10px rgba(251, 113, 133, 0.24);
+    border-color: rgba(253, 164, 175, 0.68);
+  }
 }
 
-.music-note-fallback {
-  width: 28px;
-  height: 28px;
+.music-badge-icon-box {
+  width: var(--star-size);
+  height: var(--star-size);
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-.music-note-fallback[hidden] {
-  display: none;
-}
-
-.music-note-svg {
+.music-badge-icon {
   width: 100%;
   height: 100%;
   display: block;
+  overflow: visible;
+  transform-origin: 12px 12px;
 }
 
-.music-status-dot {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #0d1017;
-  border: 2px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 0 6px rgba(251, 113, 133, 0.8);
-  pointer-events: none;
-  opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .music-panel.is-playing .music-badge-icon {
+    animation: music-note-sway 2.8s ease-in-out infinite;
+  }
 }
 
-.music-disc-shell.has-cover .music-status-dot {
-  opacity: 1;
+@keyframes music-note-sway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-1.5px) rotate(-6deg); }
+  75% { transform: translateY(1px) rotate(5deg); }
 }
 
-/* Info & Lyrics bay */
-.music-info-bay {
+.music-badge-text {
+  font-family: 'LXGW 975 Yuan SC', 'Noto Sans SC', sans-serif;
+  font-size: var(--font-hero);
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: #ffe4e6;
+  text-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Song Title + Artist (+ Optional Synced Lyric Line) Stack */
+.music-content-stack {
   flex: 1 1 auto;
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
-  position: relative;
-  z-index: 5;
-}
-
-.music-track-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-inline-size: 0;
-}
-
-.music-badge {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 12px;
-  border-radius: 9999px;
-  background: rgba(244, 63, 94, 0.16);
-  border: 1px solid rgba(251, 113, 133, 0.42);
-  box-shadow: 0 0 10px rgba(244, 63, 94, 0.22), inset 0 0 6px rgba(251, 113, 133, 0.14);
-}
-
-.music-island.is-paused .music-badge {
-  background: rgba(148, 163, 184, 0.14);
-  border-color: rgba(148, 163, 184, 0.35);
-  box-shadow: none;
-}
-
-.music-eq-mini {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2.5px;
-  height: 16px;
-}
-
-.music-eq-bar {
-  width: 3px;
-  height: 100%;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #fda4af 0%, #c084fc 100%);
-  transform-origin: bottom center;
-  transform: scaleY(0.38);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .music-island.is-playing .music-eq-bar {
-    animation: music-eq-bounce 0.9s ease-in-out infinite alternate;
-  }
-  .music-island.is-playing .music-eq-bar:nth-child(2) {
-    animation-delay: 0.22s;
-    animation-duration: 0.72s;
-  }
-  .music-island.is-playing .music-eq-bar:nth-child(3) {
-    animation-delay: 0.44s;
-    animation-duration: 0.84s;
-  }
-}
-
-.music-island.is-paused .music-eq-bar {
-  transform: scaleY(0.28);
-  opacity: 0.55;
-}
-
-@keyframes music-eq-bounce {
-  0% { transform: scaleY(0.25); }
-  100% { transform: scaleY(1); }
-}
-
-.music-badge-label {
-  font-family: 'LXGW 975 Yuan SC', 'Noto Sans SC', sans-serif;
-  font-size: 22px;
-  font-weight: 800;
-  color: #ffe4e6;
-  letter-spacing: 0.8px;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.music-island.is-paused .music-badge-label {
-  color: #cbd5e1;
+  gap: 2px;
 }
 
 .music-track-text {
-  flex: 1 1 auto;
-  min-inline-size: 0;
   display: flex;
   align-items: baseline;
   gap: 10px;
+  min-inline-size: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  --fade-size: 36px;
+  --fade-size: 32px;
   mask:
     linear-gradient(black, black) no-clip subtract,
     linear-gradient(to right, transparent, black) 100% 0 / calc(var(--truncated) * var(--fade-size)) 100% no-repeat no-clip;
@@ -2301,18 +2158,18 @@ body.mode-full .festive-lights-rig {
 
 .music-title-text {
   font-family: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', sans-serif;
-  font-size: 30px;
+  font-size: var(--font-hero);
   font-weight: 800;
-  color: #ffffff;
-  letter-spacing: 0.5px;
+  color: var(--text-pure-white);
+  letter-spacing: 0.8px;
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .music-artist-sep {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
-  color: rgba(196, 181, 253, 0.55);
+  color: rgba(253, 164, 175, 0.55);
   flex-shrink: 0;
 }
 
@@ -2323,27 +2180,38 @@ body.mode-full .festive-lights-rig {
 
 .music-artist-text {
   font-family: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', sans-serif;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 700;
-  color: #c4b5fd;
+  color: #fda4af;
   letter-spacing: 0.4px;
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.music-island.has-lyrics .music-title-text {
-  font-size: 26px;
+/* Compact Dual-Row Typography when Lyrics are Active (fits inside exact 70px / 88px bay height) */
+.music-panel.has-lyrics .music-title-text {
+  font-size: 22px;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.15;
 }
 
-.music-island.has-lyrics .music-artist-text {
-  font-size: 23px;
+.music-panel.has-lyrics .music-artist-sep {
+  font-size: 19px;
 }
 
-/* Optional Synced Lyrics Strip */
+.music-panel.has-lyrics .music-artist-text {
+  font-size: 20px;
+  font-weight: 600;
+  color: #fda4af;
+  line-height: 1.15;
+}
+
+/* Optional Synced Lyrics Row */
 .music-lyrics-row {
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: 10px;
   min-inline-size: 0;
   opacity: 1;
   translate: 0 0;
@@ -2351,13 +2219,13 @@ body.mode-full .festive-lights-rig {
     display,
     opacity ease-out,
     translate ease-out;
-  transition-duration: 0.25s;
+  transition-duration: 0.24s;
   transition-behavior: allow-discrete;
 }
 
 .music-lyrics-row:where([hidden], [data-closing]) {
   opacity: 0;
-  translate: 0 6px;
+  translate: 0 4px;
 }
 
 .music-lyrics-row[hidden] {
@@ -2367,7 +2235,7 @@ body.mode-full .festive-lights-rig {
 @starting-style {
   .music-lyrics-row {
     opacity: 0;
-    translate: 0 6px;
+    translate: 0 4px;
   }
 }
 
@@ -2375,16 +2243,16 @@ body.mode-full .festive-lights-rig {
   flex: 0 1 auto;
   min-inline-size: 0;
   font-family: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', sans-serif;
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.18;
   letter-spacing: 0.6px;
-  color: #f8fafc;
-  text-shadow: 0 0 14px rgba(192, 132, 252, 0.45);
+  color: #ffffff;
+  text-shadow: 0 0 12px rgba(244, 114, 182, 0.4);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  --fade-size: 32px;
+  --fade-size: 28px;
   mask:
     linear-gradient(black, black) no-clip subtract,
     linear-gradient(to right, transparent, black) 100% 0 / calc(var(--truncated) * var(--fade-size)) 100% no-repeat no-clip;
@@ -2393,7 +2261,7 @@ body.mode-full .festive-lights-rig {
 }
 
 .music-lyric-line.is-hint {
-  font-size: 24px;
+  font-size: 21px;
   font-weight: 600;
   color: #94a3b8;
   text-shadow: none;
@@ -2402,14 +2270,14 @@ body.mode-full .festive-lights-rig {
 .music-lyric-line.lyric-enter {
   animation:
     truncated linear both,
-    lyric-line-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+    lyric-line-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-timeline: scroll(self inline), auto;
 }
 
 @keyframes lyric-line-in {
   0% {
     opacity: 0.2;
-    translate: 0 7px;
+    translate: 0 5px;
   }
   100% {
     opacity: 1;
@@ -2421,150 +2289,118 @@ body.mode-full .festive-lights-rig {
   flex: 0 1 auto;
   min-inline-size: 0;
   font-family: 'LXGW 975 Yuan SC', 'Noto Sans SC', sans-serif;
-  font-size: 24px;
+  font-size: 21px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.18;
   color: rgba(226, 232, 240, 0.78);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-left: 12px;
-  border-left: 2px solid rgba(196, 181, 253, 0.35);
+  padding-left: 10px;
+  border-left: 2px solid rgba(251, 113, 133, 0.38);
 }
 
 .music-lyric-trans[hidden] {
   display: none;
 }
 
-/* Full Stage Mode: Dock flush at left edge of 3388x1906 Game Viewport (x = 402px, bottom = 50px, height = 104px) */
-body.mode-full .music-island {
-  top: auto;
-  bottom: 50px;
-  left: 402px;
-  transform: none;
-  min-width: 420px;
-  max-width: 960px;
-  height: 104px;
-  border-radius: 26px;
-  padding: 0 24px 0 16px;
-  gap: 16px;
-  box-shadow:
-    0 20px 48px rgba(0, 0, 0, 0.8),
-    0 0 18px rgba(244, 114, 182, 0.42),
-    0 0 38px rgba(139, 92, 246, 0.4);
+/* ================= Full Stage Mode Integrated Music Bay ================= */
+/* Sits at the left of the unified Bottom Dock Bar (order: 0) alongside Notice & Game Title */
+body.mode-full .music-panel {
+  order: 0;
+  flex: 0 1 auto;
+  max-width: 900px;
+  height: 88px;
+  padding: 0 20px;
+  border-radius: 18px;
 }
 
-body.mode-full .music-island::before {
-  inset: -3.5px;
-  padding: 3.5px;
-  border-radius: 29.5px;
+body.mode-full .music-badge {
+  padding: 4px 18px;
+  border-radius: 9999px;
+  margin-right: 16px;
 }
 
-body.mode-full .music-island:where([hidden], [data-closing]) {
-  opacity: 0;
-  translate: 0 18px;
+body.mode-full .music-badge-icon-box {
+  width: 28px;
+  height: 28px;
 }
 
-@starting-style {
-  body.mode-full .music-island {
-    opacity: 0;
-    translate: 0 18px;
-  }
-}
-
-body.mode-full .music-disc-shell {
-  width: 68px;
-  height: 68px;
+body.mode-full .music-badge-text {
+  font-size: 40px;
 }
 
 body.mode-full .music-title-text {
-  font-size: 34px;
+  font-size: 40px;
+  font-weight: 700;
+}
+
+body.mode-full .music-artist-sep {
+  font-size: 32px;
 }
 
 body.mode-full .music-artist-text {
-  font-size: 28px;
+  font-size: 32px;
 }
 
-body.mode-full .music-island.has-lyrics .music-title-text {
-  font-size: 26px;
+body.mode-full .music-content-stack {
+  gap: 3px;
 }
 
-body.mode-full .music-island.has-lyrics .music-artist-text {
+body.mode-full .music-panel.has-lyrics .music-title-text {
+  font-size: 25px;
+  font-weight: 700;
+}
+
+body.mode-full .music-panel.has-lyrics .music-artist-sep {
+  font-size: 22px;
+}
+
+body.mode-full .music-panel.has-lyrics .music-artist-text {
   font-size: 23px;
 }
 
-body.mode-full .music-island.has-lyrics .music-badge {
-  padding: 2px 10px;
-}
-
-body.mode-full .music-island.has-lyrics .music-badge-label {
-  font-size: 20px;
-}
-
 body.mode-full .music-lyric-line {
-  font-size: 32px;
+  font-size: 34px;
+}
+
+body.mode-full .music-lyric-line.is-hint {
+  font-size: 24px;
 }
 
 body.mode-full .music-lyric-trans {
   font-size: 24px;
 }
 
-/* Keep guaranteed clean spacing between Music Dock (left) and Main Info Dock (right) in Full Mode */
+/* Rebalance Notice & Game widths inside the unified 3388px Bottom Dock Bar while Music is playing */
 body.mode-full.music-active .notice-panel {
-  width: 660px;
-  max-width: 660px;
-  flex: 0 1 660px;
+  width: 720px;
+  max-width: 720px;
+  flex: 0 1 720px;
 }
 
 body.mode-full.music-active .game-panel {
-  max-width: 760px;
-}
-
-/* Thematic Rim Overrides for Music Capsule */
-body.effect-newyear .music-island::before {
-  background: conic-gradient(
-    from var(--rainbow-angle, 0deg),
-    #e11d48 0%, #fbbf24 25%, #dc2626 50%, #f59e0b 75%, #e11d48 100%
-  );
-  filter:
-    drop-shadow(0 0 6px rgba(225, 29, 72, 0.9))
-    drop-shadow(0 0 16px rgba(245, 158, 11, 0.7));
-}
-
-body.effect-halloween .music-island::before {
-  background: conic-gradient(
-    from var(--rainbow-angle, 0deg),
-    #f97316 0%, #a855f7 25%, #ea580c 50%, #7c3aed 75%, #f97316 100%
-  );
-  filter:
-    drop-shadow(0 0 6px rgba(249, 115, 22, 0.9))
-    drop-shadow(0 0 16px rgba(168, 85, 247, 0.75));
-}
-
-body.effect-romantic .music-island::before {
-  background: conic-gradient(
-    from var(--rainbow-angle, 0deg),
-    #fb7185 0%, #fda4af 25%, #c084fc 50%, #f472b6 75%, #fb7185 100%
-  );
-  filter:
-    drop-shadow(0 0 6px rgba(251, 113, 133, 0.9))
-    drop-shadow(0 0 16px rgba(192, 132, 252, 0.75));
+  max-width: 820px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .music-island,
+  .overlay-container {
+    transition: none;
+  }
+
+  .music-panel,
   .music-lyrics-row {
     translate: none;
     transition-duration: 0.1s;
   }
 
-  .music-island:where([hidden], [data-closing]),
+  .music-panel:where([hidden], [data-closing]),
   .music-lyrics-row:where([hidden], [data-closing]) {
     translate: none;
   }
 
   @starting-style {
-    .music-island,
+    .music-panel,
     .music-lyrics-row {
       translate: none;
     }
