@@ -1,0 +1,345 @@
+// Liquid Glass Real-Time Background Refraction Shader for OBS Studio (StreamFX)
+// Designed for Gemini Aura 4K OBS Overlay (https://github.com/zhui-zi/obs-overlay)
+//
+// Capabilities:
+// - Real GPU curved-edge optical refraction (analytical rounded-box SDF normals)
+// - Real RGB chromatic dispersion along the curved glass bevel
+// - Multi-tap frosted glass blur & optical saturation boost of live video behind the bar
+// - Three ready-to-use techniques:
+//     1. LiquidGlass_Lite       (Top Suspended Capsule HUD preset)
+//     2. LiquidGlass_FullDock   (Bottom-Right Full Stage Dock preset)
+//     3. LiquidGlass_FullSource (Whole-source / Alt-cropped Source Mirror mode)
+
+//------------------------------------------------------------------------------
+// Automatic StreamFX Uniforms
+//------------------------------------------------------------------------------
+uniform float4x4 ViewProj<
+	bool automatic = true;
+>;
+
+uniform float4 ViewSize<
+	bool automatic = true;
+>;
+
+uniform texture2d InputA<
+	bool automatic = true;
+>;
+
+//------------------------------------------------------------------------------
+// User Parameters (Normalized to 4K 3840x2160 reference space — auto-scales on 1080p/1440p/4K)
+//------------------------------------------------------------------------------
+uniform float BarWidth<
+	string name = "Capsule Width (4K px)";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 320.0;
+	float maximum = 3840.0;
+	float step = 10.0;
+	float scale = 1.0;
+> = 2360.0;
+
+uniform float BarHeight<
+	string name = "Capsule Height (4K px)";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 40.0;
+	float maximum = 400.0;
+	float step = 2.0;
+	float scale = 1.0;
+> = 88.0;
+
+uniform float CornerRadius<
+	string name = "Corner Radius (4K px)";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 0.0;
+	float maximum = 120.0;
+	float step = 1.0;
+	float scale = 1.0;
+> = 20.0;
+
+uniform float OffsetX<
+	string name = "Offset X (4K px)";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = -1920.0;
+	float maximum = 1920.0;
+	float step = 2.0;
+	float scale = 1.0;
+> = 0.0;
+
+uniform float OffsetY<
+	string name = "Offset Y / Margin (4K px)";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = -1080.0;
+	float maximum = 1080.0;
+	float step = 2.0;
+	float scale = 1.0;
+> = 28.0;
+
+uniform float RefractionStrength<
+	string name = "Refraction Strength";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 0.0;
+	float maximum = 120.0;
+	float step = 0.5;
+	float scale = 1.0;
+> = 28.0;
+
+uniform float BevelThickness<
+	string name = "Lens Bevel Thickness";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 4.0;
+	float maximum = 80.0;
+	float step = 1.0;
+	float scale = 1.0;
+> = 26.0;
+
+uniform float ChromaticDispersion<
+	string name = "Chromatic Dispersion (RGB)";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 0.0;
+	float maximum = 30.0;
+	float step = 0.25;
+	float scale = 1.0;
+> = 6.5;
+
+uniform float BlurRadius<
+	string name = "Frosted Blur Radius";
+	string suffix = " px";
+	string field_type = "slider";
+	float minimum = 0.0;
+	float maximum = 40.0;
+	float step = 0.5;
+	float scale = 1.0;
+> = 10.0;
+
+uniform float GlassSaturation<
+	string name = "Glass Color Vibrancy";
+	string field_type = "slider";
+	float minimum = 0.5;
+	float maximum = 2.0;
+	float step = 0.02;
+	float scale = 1.0;
+> = 1.28;
+
+uniform float EdgeSpecular<
+	string name = "Fresnel Edge Glint";
+	string field_type = "slider";
+	float minimum = 0.0;
+	float maximum = 0.6;
+	float step = 0.01;
+	float scale = 1.0;
+> = 0.14;
+
+uniform int MaskOnly<
+	string name = "Transparent Outside (Source Mirror Mode)";
+	string field_type = "slider";
+	int minimum = 0;
+	int maximum = 1;
+	int step = 1;
+> = 0;
+
+//------------------------------------------------------------------------------
+// Structures & Samplers
+//------------------------------------------------------------------------------
+struct VertexInformation {
+	float4 position  : POSITION;
+	float4 texcoord0 : TEXCOORD0;
+};
+
+sampler_state LinearClampSampler {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+VertexInformation DefaultVertexShader(VertexInformation vtx) {
+	vtx.position = mul(float4(vtx.position.xyz, 1.0), ViewProj);
+	return vtx;
+}
+
+//------------------------------------------------------------------------------
+// Core Liquid Glass Optical Math
+//------------------------------------------------------------------------------
+float sdRoundedBox(float2 p, float2 halfSize, float radius) {
+	float r = min(radius, min(halfSize.x, halfSize.y));
+	float2 q = abs(p) - (halfSize - float2(r, r));
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float2 sdRoundedBoxNormal(float2 p, float2 halfSize, float radius) {
+	float r = min(radius, min(halfSize.x, halfSize.y));
+	float2 q = abs(p) - (halfSize - float2(r, r));
+	float2 s = float2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+	if (max(q.x, q.y) > 0.0) {
+		float2 mq = max(q, 0.0);
+		float len = max(length(mq), 0.0001);
+		return (mq / len) * s;
+	}
+	return (q.x > q.y) ? float2(s.x, 0.0) : float2(0.0, s.y);
+}
+
+float3 sampleBlurredChannel(float2 baseUv, float2 blurStepUv) {
+	if (BlurRadius <= 0.05) {
+		return InputA.Sample(LinearClampSampler, clamp(baseUv, 0.001, 0.999)).rgb;
+	}
+
+	// 13-tap 2-ring disc filter (center + 4 inner + 8 outer) for smooth 60fps frosted optics
+	float3 acc = InputA.Sample(LinearClampSampler, clamp(baseUv, 0.001, 0.999)).rgb * 2.0;
+	float wSum = 2.0;
+
+	// Inner ring (radius 0.48)
+	float2 r1 = blurStepUv * 0.48;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( r1.x,  r1.y), 0.001, 0.999)).rgb * 1.35;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2(-r1.x,  r1.y), 0.001, 0.999)).rgb * 1.35;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( r1.x, -r1.y), 0.001, 0.999)).rgb * 1.35;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2(-r1.x, -r1.y), 0.001, 0.999)).rgb * 1.35;
+	wSum += 5.4;
+
+	// Outer ring (radius 1.0, 8 directions)
+	float2 r2 = blurStepUv;
+	float2 d2 = blurStepUv * 0.70710678;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( r2.x,  0.0),  0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2(-r2.x,  0.0),  0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( 0.0,  r2.y),  0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( 0.0, -r2.y),  0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( d2.x,  d2.y), 0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2(-d2.x,  d2.y), 0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2( d2.x, -d2.y), 0.001, 0.999)).rgb;
+	acc += InputA.Sample(LinearClampSampler, clamp(baseUv + float2(-d2.x, -d2.y), 0.001, 0.999)).rgb;
+	wSum += 8.0;
+
+	return acc / wSum;
+}
+
+float4 renderLiquidGlass(float2 uv, float2 refSize, float2 boxCenter, float2 boxHalfSize, float radius) {
+	float2 p = uv * refSize;
+	float2 local = p - boxCenter;
+	float d = sdRoundedBox(local, boxHalfSize, radius);
+
+	// Fast exit outside the capsule
+	if (d > 1.5) {
+		if (MaskOnly > 0) {
+			return float4(0.0, 0.0, 0.0, 0.0);
+		}
+		return InputA.Sample(LinearClampSampler, uv);
+	}
+
+	float aa = saturate(0.75 - d);
+	float distIn = max(0.0, -d);
+	float bevel = max(BevelThickness, 1.0);
+	float edgeT = saturate(1.0 - distIn / bevel);
+
+	// Outward analytical normal along rounded capsule edge
+	float2 n = sdRoundedBoxNormal(local, boxHalfSize, radius);
+
+	// Convex lens refraction profile: sharp Snell bending on curved rim + subtle dome lens pull
+	float lensCurve = pow(edgeT, 2.1);
+	float2 invRef = 1.0 / refSize;
+	float2 centerPull = (local / max(boxHalfSize, float2(1.0, 1.0))) * (RefractionStrength * 0.08);
+	float2 refractUvOffset = (-n * (lensCurve * RefractionStrength) - centerPull) * invRef;
+
+	// Chromatic dispersion: R bends slightly less, B bends slightly more
+	float dispCurve = pow(edgeT, 1.7);
+	float2 dispUvOffset = (-n * (dispCurve * ChromaticDispersion)) * invRef;
+
+	float2 uvG = uv + refractUvOffset;
+	float2 uvR = uvG + dispUvOffset;
+	float2 uvB = uvG - dispUvOffset;
+
+	float2 blurStepUv = float2(BlurRadius, BlurRadius) * invRef;
+
+	// Sample refracted frosted background with true RGB optical split
+	float3 colG = sampleBlurredChannel(uvG, blurStepUv);
+	float3 glassRgb;
+	if (ChromaticDispersion > 0.05 && dispCurve > 0.01) {
+		float3 colR = sampleBlurredChannel(uvR, blurStepUv * 0.85);
+		float3 colB = sampleBlurredChannel(uvB, blurStepUv * 0.85);
+		glassRgb = float3(colR.r, colG.g, colB.b);
+	} else {
+		glassRgb = colG;
+	}
+
+	// Optical vibrancy boost (keeps refracted colors rich like Apple Liquid Glass)
+	float luma = dot(glassRgb, float3(0.2126, 0.7152, 0.0722));
+	glassRgb = saturate(lerp(float3(luma, luma, luma), glassRgb, GlassSaturation));
+
+	// Subtle directional Fresnel catchlight along the curved top/side bevel
+	float topLight = saturate(0.55 - n.y * 0.45);
+	float fresnel = pow(edgeT, 3.8) * EdgeSpecular * topLight;
+	glassRgb = saturate(glassRgb + float3(fresnel * 0.92, fresnel * 0.96, fresnel * 1.04));
+
+	if (MaskOnly > 0) {
+		return float4(glassRgb, aa);
+	}
+
+	float4 baseCol = InputA.Sample(LinearClampSampler, uv);
+	return float4(lerp(baseCol.rgb, glassRgb, aa), baseCol.a);
+}
+
+//------------------------------------------------------------------------------
+// Technique 1: Top Suspended Capsule HUD (Lightweight Mode Preset)
+// Default: Centered X, Top Margin = OffsetY (28px), 2360x88, Radius 20
+//------------------------------------------------------------------------------
+float4 PSLiquidGlassLite(VertexInformation vtx) : TARGET {
+	float2 refSize = float2(3840.0, 2160.0);
+	float2 halfSize = float2(BarWidth * 0.5, BarHeight * 0.5);
+	float2 center = float2(1920.0 + OffsetX, OffsetY + halfSize.y);
+	return renderLiquidGlass(vtx.texcoord0.xy, refSize, center, halfSize, CornerRadius);
+}
+
+technique LiquidGlass_Lite
+{
+	pass
+	{
+		vertex_shader = DefaultVertexShader(vtx);
+		pixel_shader  = PSLiquidGlassLite(vtx);
+	}
+}
+
+//------------------------------------------------------------------------------
+// Technique 2: Bottom-Right Full Stage Dock (Full Mode Preset)
+// Default: Right Margin = 50px + OffsetX, Bottom Margin = 50px (OffsetY adjusts)
+//------------------------------------------------------------------------------
+float4 PSLiquidGlassFullDock(VertexInformation vtx) : TARGET {
+	float2 refSize = float2(3840.0, 2160.0);
+	float dockH = max(BarHeight, 104.0);
+	float dockR = max(CornerRadius, 26.0);
+	float2 halfSize = float2(BarWidth * 0.5, dockH * 0.5);
+	float2 center = float2(3840.0 - 50.0 - halfSize.x + OffsetX, 2160.0 - 50.0 - halfSize.y - (OffsetY - 28.0));
+	return renderLiquidGlass(vtx.texcoord0.xy, refSize, center, halfSize, dockR);
+}
+
+technique LiquidGlass_FullDock
+{
+	pass
+	{
+		vertex_shader = DefaultVertexShader(vtx);
+		pixel_shader  = PSLiquidGlassFullDock(vtx);
+	}
+}
+
+//------------------------------------------------------------------------------
+// Technique 3: Full Source / Custom Alt-Cropped Source Mirror
+// Applies curved Liquid Glass refraction across the entire filtered source bounds
+//------------------------------------------------------------------------------
+float4 PSLiquidGlassFullSource(VertexInformation vtx) : TARGET {
+	float2 refSize = max(ViewSize.xy, float2(1.0, 1.0));
+	float2 halfSize = refSize * 0.5;
+	float2 center = halfSize;
+	return renderLiquidGlass(vtx.texcoord0.xy, refSize, center, halfSize, CornerRadius);
+}
+
+technique LiquidGlass_FullSource
+{
+	pass
+	{
+		vertex_shader = DefaultVertexShader(vtx);
+		pixel_shader  = PSLiquidGlassFullSource(vtx);
+	}
+}

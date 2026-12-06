@@ -233,6 +233,20 @@ Because OBS Browser Sources run in a sandboxed Chromium environment, a webpage a
 
 ---
 
+## 🫧 True Background Video Liquid Glass Refraction (OBS StreamFX Shader)
+
+Because OBS Browser Sources render in an isolated offscreen Chromium texture, CSS `backdrop-filter` cannot read pixels from underlying game/video captures. To refract and blur the **real live video behind the overlay** at 60fps on GPU, this repository includes a self-contained StreamFX shader: [`liquid-glass.effect`](liquid-glass.effect).
+
+1. Ensure the **StreamFX** OBS plugin is installed.
+2. Right-click your **Game Capture / Background Video / Background Scene** (placed beneath the Browser Source) ➔ **Filters** (`滤镜`) ➔ **`+`** ➔ **Shader** (`着色器`).
+3. Select [`liquid-glass.effect`](liquid-glass.effect) and choose a technique:
+   * `LiquidGlass_Lite`: Pre-aligned to the top suspended capsule (`2360×88` with music, or set `Capsule Width` to `1960` when music is off).
+   * `LiquidGlass_FullDock`: Pre-aligned to the bottom-right dock in Full Stage Mode.
+   * `LiquidGlass_FullSource`: Applies Liquid Glass optics across the entire filtered source (ideal for an Alt-cropped StreamFX **Source Mirror**).
+4. Lower the Browser Source's `--overlay-opacity` to `0.25–0.42` in Custom CSS (or via the `C` drawer slider) so the live refracted, RGB-dispersed, frosted video shines clearly through the glass bar.
+
+---
+
 ## 📄 License & Open Source
 
 Crafted with high-precision CSS3, SVG vectors, Canvas 2D, and native OBS Studio CEF APIs.  
