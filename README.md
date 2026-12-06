@@ -148,6 +148,9 @@ In OBS Studio, right-click your Browser Source ➔ **Properties** ➔ **Custom C
   /* Optional lyric timing offset in ms */
   --music-offset: "0";
 
+  /* Overall overlay background opacity: 0.0 (transparent) to 1.0 (solid obsidian) */
+  --overlay-opacity: 0.68;
+
   /* Optional VU meter mode: "auto" (real WASAPI FFT when bridge runs) | "real" | "simulated" */
   --vu-mode: "auto";
 }
@@ -172,6 +175,7 @@ Supported query keys:
 * `lyrics`: `auto` | `single` (`1`) | `bilingual` (`2`) | `off` (`0`)
 * `musicApi`: e.g. `http://127.0.0.1:18630/now-playing`
 * `musicOffset`: integer offset in milliseconds (e.g. `-300` or `500`)
+* `opacity`: `0.0`–`1.0` or `0`–`100` (overall bar background transparency)
 
 ---
 

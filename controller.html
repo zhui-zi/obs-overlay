@@ -331,6 +331,11 @@
         </select>
       </div>
 
+      <div class="form-group">
+        <label>Overlay Background Opacity: <span id="ctrlOpacityVal" style="color:#c4b5fd;">68%</span></label>
+        <input type="range" id="ctrlOpacity" min="0" max="100" step="1" value="68" style="padding: 4px 0; accent-color: #9b72cb;">
+      </div>
+
       <div class="form-group form-grid-two">
         <div>
           <label>NetEase Music Display</label>
@@ -424,6 +429,10 @@
       document.getElementById('ctrlPreviewTrans').value = trans;
     }
 
+    document.getElementById('ctrlOpacity').addEventListener('input', (e) => {
+      document.getElementById('ctrlOpacityVal').textContent = `${e.target.value}%`;
+    });
+
     document.getElementById('btnSyncLyrics').addEventListener('click', () => {
       channel.postMessage({ musicControlAction: 'reset' });
       showToast('⏱ Sent Lyric Clock Reset (00:00)');
@@ -438,6 +447,7 @@
       const themeEffect = document.getElementById('ctrlEffect').value;
       const layoutMode = document.getElementById('ctrlMode').value;
       const sceneName = document.getElementById('ctrlScene').value.trim();
+      const overlayOpacity = Number(document.getElementById('ctrlOpacity').value) / 100;
       const musicMode = document.getElementById('ctrlMusicMode').value;
       const lyricsPreference = document.getElementById('ctrlLyricsMode').value;
       const musicApi = document.getElementById('ctrlMusicApi').value.trim();
@@ -458,6 +468,7 @@
         themeEffect,
         layoutMode,
         sceneName,
+        overlayOpacity,
         musicMode,
         lyricsPreference,
         musicApi,

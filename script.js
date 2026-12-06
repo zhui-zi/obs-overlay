@@ -19,6 +19,7 @@ const state = {
   themeEffect: "none", // Options: "none" | "lights" | "snow" | "both" | "newyear" | "halloween" | "romantic"
   layoutMode: "light",  // Options: "light" (Top Capsule HUD) | "full" (85% Game Frame + Bottom Dock)
   dayLang: "zh",        // Options: "zh" (周日, 周一...) | "en" (SUN, MON...)
+  overlayOpacity: 0.68, // Range: 0.0 (transparent) to 1.0 (solid obsidian)
   currentNoticeIndex: 0,
   musicMode: "auto",        // Options: "auto" | "on" | "off"
   lyricsPreference: "auto", // Options: "auto" (follow OBS script) | "single" | "bilingual" | "off"
@@ -82,8 +83,27 @@ let lastCssValues = {
   musicLyrics: undefined,
   musicApi: undefined,
   musicOffset: undefined,
-  vuMode: undefined
+  vuMode: undefined,
+  overlayOpacity: undefined
 };
+
+function parseOpacityValue(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().replace(/^["']|["']$/g, '');
+  if (!s) return null;
+  const isPct = s.endsWith('%');
+  const num = parseFloat(isPct ? s.slice(0, -1) : s);
+  if (Number.isNaN(num)) return null;
+  const normalized = (isPct || num > 1) ? num / 100 : num;
+  return Math.max(0, Math.min(1, normalized));
+}
+
+function setOverlayOpacity(raw) {
+  const val = parseOpacityValue(raw);
+  if (val === null) return;
+  state.overlayOpacity = val;
+  document.documentElement.style.setProperty('--overlay-opacity', val.toFixed(2));
+}
 
 function readObsCustomCss() {
   const rootStyle = getComputedStyle(document.documentElement);
@@ -220,6 +240,23 @@ function readObsCustomCss() {
     }
   }
 
+  // 13. --overlay-opacity or --bg-opacity (0.0 ~ 1.0 or 0% ~ 100%)
+  let rawBgOpacity = rootStyle.getPropertyValue('--bg-opacity');
+  let rawOpacity = (rawBgOpacity && rawBgOpacity.trim()) ? rawBgOpacity : rootStyle.getPropertyValue('--overlay-opacity');
+  if (rawOpacity) {
+    let cleanOpacity = rawOpacity.trim().replace(/^["']|["']$/g, '');
+    if (cleanOpacity !== '' && cleanOpacity !== lastCssValues.overlayOpacity) {
+      lastCssValues.overlayOpacity = cleanOpacity;
+      const parsedOp = parseOpacityValue(cleanOpacity);
+      if (parsedOp !== null) {
+        state.overlayOpacity = parsedOp;
+        if (rawBgOpacity && rawBgOpacity.trim()) {
+          document.documentElement.style.setProperty('--overlay-opacity', parsedOp.toFixed(2));
+        }
+      }
+    }
+  }
+
   updateDisplay();
 }
 
@@ -288,6 +325,9 @@ function initUrlParams() {
   if (params.has('vu')) {
     const v = params.get('vu').trim().toLowerCase();
     if (['auto', 'real', 'simulated'].includes(v)) state.vuMode = v;
+  }
+  if (params.has('opacity')) {
+    setOverlayOpacity(params.get('opacity'));
   }
   if (params.has('song')) {
     state.music.manualOverride = true;
@@ -374,6 +414,7 @@ function updateDisplay() {
   const rawDomain = state.brandDomain ? String(state.brandDomain).trim() : '';
   const isDomainEmpty = !rawDomain || rawDomain.toLowerCase() === 'none';
 
+  document.body.classList.toggle('domain-empty', isDomainEmpty);
   if (elDomainBay) {
     elDomainBay.classList.toggle('hidden', isDomainEmpty);
     elDomainBay.style.display = isDomainEmpty ? 'none' : 'flex';
@@ -636,6 +677,9 @@ function initSyncListener() {
       lastEvaluatedScene = '';
       evaluateSceneName(data.sceneName);
     }
+    if (data.overlayOpacity !== undefined) {
+      setOverlayOpacity(data.overlayOpacity);
+    }
     if (data.musicMode !== undefined) {
       state.musicMode = normalizeMusicMode(data.musicMode);
     }
@@ -700,9 +744,26 @@ function initDrawer() {
         if (inputMusicApi) inputMusicApi.value = state.musicApi;
         const inputMusicOffset = document.getElementById('inputMusicOffset');
         if (inputMusicOffset) inputMusicOffset.value = String(state.musicOffsetMs);
+        const inputOpacity = document.getElementById('inputOverlayOpacity');
+        const inputOpacityVal = document.getElementById('inputOpacityVal');
+        if (inputOpacity) {
+          const pct = Math.round((state.overlayOpacity ?? 0.68) * 100);
+          inputOpacity.value = String(pct);
+          if (inputOpacityVal) inputOpacityVal.textContent = `${pct}%`;
+        }
       }
     }
   });
+
+  const inputOpacityLive = document.getElementById('inputOverlayOpacity');
+  const inputOpacityValLive = document.getElementById('inputOpacityVal');
+  if (inputOpacityLive) {
+    inputOpacityLive.addEventListener('input', (e) => {
+      const pct = Number(e.target.value);
+      if (inputOpacityValLive) inputOpacityValLive.textContent = `${pct}%`;
+      setOverlayOpacity(pct / 100);
+    });
+  }
 
   const btnApply = document.getElementById('btnDrawerApply');
   const btnClose = document.getElementById('btnDrawerClose');
@@ -1335,7 +1396,7 @@ async function hideAnimatedElement(el) {
 
 let musicScrollObserver = null;
 
-function applyOverflowScroll(viewportEl, innerEl, speedPxPerSec, preferredDurationSec, forceRestart) {
+function applyOverflowScroll(viewportEl, innerEl, mode, preferredDurationSec, forceRestart) {
   if (!viewportEl || !innerEl) return;
   const viewW = viewportEl.clientWidth;
   const contentW = innerEl.scrollWidth;
@@ -1343,25 +1404,36 @@ function applyOverflowScroll(viewportEl, innerEl, speedPxPerSec, preferredDurati
 
   const overflow = Math.ceil(contentW - viewW);
   if (overflow > 3) {
-    const dist = overflow + 10;
-    // Account for 14% lead-in hold + 68% active pan + 18% tail hold
-    const naturalDur = Math.max(3.0, Math.min(12.0, (dist / speedPxPerSec) / 0.68));
-    const dur = preferredDurationSec
-      ? Math.max(2.6, Math.min(naturalDur, preferredDurationSec))
-      : naturalDur;
+    const dist = overflow + 8;
+    let dur;
+    if (mode === 'track') {
+      // Calm ping-pong: two slow glides (~28px/s) plus generous start & end holds (min 14s cycle)
+      const travelSec = (dist / 28) * 2;
+      dur = Math.max(14.0, Math.min(32.0, travelSec / 0.5));
+    } else {
+      // Single-pass lyric scroll matched strictly to this line's remaining singing duration
+      if (preferredDurationSec && preferredDurationSec > 0) {
+        dur = Math.max(1.8, Math.min(14.0, preferredDurationSec));
+      } else {
+        dur = Math.max(2.6, Math.min(9.0, (dist / 48) / 0.74));
+      }
+    }
 
+    const durStr = `${dur.toFixed(2)}s`;
     innerEl.style.setProperty('--scroll-dist', `-${dist}px`);
-    innerEl.style.setProperty('--scroll-duration', `${dur.toFixed(2)}s`);
+    innerEl.style.setProperty('--scroll-duration', durStr);
+    viewportEl.style.setProperty('--scroll-duration', durStr);
 
     if (forceRestart && viewportEl.classList.contains('is-scrolling')) {
       viewportEl.classList.remove('is-scrolling');
-      void innerEl.offsetWidth;
+      void viewportEl.offsetWidth;
     }
     viewportEl.classList.add('is-scrolling');
   } else {
     viewportEl.classList.remove('is-scrolling');
     innerEl.style.removeProperty('--scroll-dist');
     innerEl.style.removeProperty('--scroll-duration');
+    viewportEl.style.removeProperty('--scroll-duration');
   }
 }
 
@@ -1372,14 +1444,14 @@ function refreshMusicScrollStates(restartTrack = false, restartLyric = false) {
     applyOverflowScroll(
       document.getElementById('musicTrackViewport'),
       document.getElementById('musicTrackText'),
-      52,
+      'track',
       null,
       restartTrack
     );
     applyOverflowScroll(
       document.getElementById('musicLyricViewport'),
       document.getElementById('musicLyricScroll'),
-      64,
+      'lyric',
       lastLyricSlotDurationSec,
       restartLyric
     );
@@ -1490,8 +1562,11 @@ function renderMusicLyricsTick() {
       mainText = active.line.text || '';
       transText = effectiveMode === 'bilingual' ? (active.line.trans || '') : '';
       const nextLine = m.lyrics[active.idx + 1];
-      if (nextLine && nextLine.t > active.line.t) {
-        slotDurationSec = Math.max(2.6, Math.min(10.0, (nextLine.t - active.line.t) / 1000));
+      if (nextLine && nextLine.t > posMs) {
+        // Match exact remaining singing duration until the next line arrives
+        slotDurationSec = Math.max(1.8, Math.min(14.0, (nextLine.t - posMs - 120) / 1000));
+      } else if (nextLine && nextLine.t > active.line.t) {
+        slotDurationSec = Math.max(1.8, Math.min(14.0, (nextLine.t - active.line.t - 120) / 1000));
       }
     } else {
       mainText = '♪ …';
