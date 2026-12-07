@@ -125,10 +125,6 @@
     transform-origin: left bottom;
   }
 
-  .event:last-child {
-    margin-bottom: 0;
-  }
-
   /* Opt-in compositor motion for recent items when reduced-motion is off */
   @media (prefers-reduced-motion: no-preference) {
     .can-motion .event:nth-last-child(-n + 3),
