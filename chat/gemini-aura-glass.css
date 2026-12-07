@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 11:10:00 AM GMT+8
-  @version      1.0.6
+  @updated      Dec 7, 2026, 11:17:00 AM GMT+8
+  @version      1.0.7
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -34,10 +34,10 @@
     --event-border-radius: 1.35em;
     --event-line-height-base: 1.38;
     --event-system-text: rgba(226, 232, 240, 0.86);
-    --event-username-text-0: #cbd5e1;
-    --event-username-text-1: #fde68a;
-    --event-username-text-2: #e9d5ff;
-    --event-username-text-3: #bae6fd;
+    --event-username-text-0: #f8fafc;
+    --event-username-text-1: #fef3c7;
+    --event-username-text-2: #f3e8ff;
+    --event-username-text-3: #e0f2fe;
     --event-superchat-top-text: #ffffff;
     --event-toast-bg-1: rgba(94, 24, 56, 0.78);
     --event-toast-bg-2: rgba(58, 30, 98, 0.78);
@@ -311,10 +311,19 @@
     display: inline-flex;
     align-items: center;
     vertical-align: middle;
-    gap: 4px;
-    margin: 0 6px 0 0;
-    padding: 0;
-    background: transparent;
+    gap: 0.25em;
+    margin: 0 0.35em 0 0;
+    padding: 0.14em 0.62em;
+    border-radius: 999px;
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03)),
+      rgba(10, 14, 24, 0.74);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    box-shadow:
+      0 3px 10px rgba(0, 0, 0, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
   }
 
   .event--message .top .username,
@@ -331,8 +340,8 @@
     letter-spacing: 0.015em;
     color: var(--event-username-text-0);
     text-shadow:
-      0 1px 3px rgba(0, 0, 0, 0.78),
-      0 0 10px rgba(10, 13, 18, 0.65);
+      0 1px 2px rgba(0, 0, 0, 0.90),
+      0 0 8px rgba(0, 0, 0, 0.55);
   }
 
   /* Sleek frosted fan medal micro-pill (matches overlay category badges) */
@@ -511,6 +520,12 @@
     --lip-right: rgba(165, 243, 252, 0.30);
     --outer-glow: rgba(56, 189, 248, 0.28);
   }
+  .event--message.guard-level--3 .username {
+    border-color: rgba(125, 211, 252, 0.48);
+    background:
+      linear-gradient(160deg, rgba(125, 211, 252, 0.20), rgba(14, 52, 82, 0.14)),
+      rgba(10, 24, 42, 0.78);
+  }
   .event--message.guard-level--3 .username-text {
     color: var(--event-username-text-3);
   }
@@ -529,6 +544,12 @@
     --lip-left: rgba(192, 132, 252, 0.44);
     --lip-right: rgba(244, 114, 182, 0.34);
     --outer-glow: rgba(168, 85, 247, 0.32);
+  }
+  .event--message.guard-level--2 .username {
+    border-color: rgba(216, 180, 254, 0.50);
+    background:
+      linear-gradient(160deg, rgba(192, 132, 252, 0.20), rgba(48, 24, 80, 0.14)),
+      rgba(26, 14, 46, 0.80);
   }
   .event--message.guard-level--2 .username-text {
     color: var(--event-username-text-2);
@@ -549,6 +570,12 @@
     --lip-right: rgba(251, 113, 133, 0.40);
     --outer-glow: rgba(244, 114, 182, 0.36);
   }
+  .event--message.guard-level--1 .username {
+    border-color: rgba(253, 224, 71, 0.55);
+    background:
+      linear-gradient(160deg, rgba(251, 191, 36, 0.22), rgba(120, 24, 54, 0.16)),
+      rgba(44, 12, 28, 0.82);
+  }
   .event--message.guard-level--1 .username-text {
     color: var(--event-username-text-1);
   }
@@ -568,8 +595,14 @@
     --lip-right: rgba(56, 189, 248, 0.28);
     --outer-glow: rgba(16, 185, 129, 0.26);
   }
+  .event--message.is-admin .username {
+    border-color: rgba(110, 231, 183, 0.48);
+    background:
+      linear-gradient(160deg, rgba(52, 211, 153, 0.20), rgba(12, 56, 52, 0.14)),
+      rgba(10, 32, 30, 0.78);
+  }
   .event--message.is-admin .username-text {
-    color: #6ee7b7;
+    color: #a7f3d0;
   }
 
   /* Streamer / Owner (主播): Signature Gemini Aura Conic Rainbow Rim */
@@ -578,13 +611,19 @@
     --bg: rgba(16, 22, 36, 0.78);
     --outer-glow: rgba(139, 92, 246, 0.42);
   }
+  .event--message.is-owner .username {
+    border-color: rgba(196, 181, 253, 0.58);
+    background:
+      linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.22), rgba(244, 114, 182, 0.22)),
+      rgba(12, 16, 30, 0.82);
+  }
   .event--message.is-owner .username-text {
-    background: linear-gradient(90deg, #7dd3fc 0%, #c4b5fd 50%, #f9a8d4 100%);
+    background: linear-gradient(90deg, #a5f3fc 0%, #ddd6fe 50%, #fbcfe8 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     text-shadow: none;
-    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.72));
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
   }
   .event--message.is-owner .avatar {
     border-color: rgba(196, 181, 253, 0.92);
