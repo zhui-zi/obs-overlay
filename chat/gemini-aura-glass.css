@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 10:58:00 AM GMT+8
-  @version      1.0.4
+  @updated      Dec 7, 2026, 11:04:00 AM GMT+8
+  @version      1.0.5
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -39,18 +39,18 @@
     --event-username-text-2: #e9d5ff;
     --event-username-text-3: #bae6fd;
     --event-superchat-top-text: #ffffff;
-    --event-toast-bg-1: rgba(88, 22, 52, 0.62);
-    --event-toast-bg-2: rgba(54, 28, 92, 0.62);
-    --event-toast-bg-3: rgba(14, 54, 86, 0.62);
+    --event-toast-bg-1: rgba(94, 24, 56, 0.78);
+    --event-toast-bg-2: rgba(58, 30, 98, 0.78);
+    --event-toast-bg-3: rgba(16, 58, 92, 0.78);
 
     /* Gemini Aura Liquid Glass adjustable tokens (all em-based to scale with LAPLACE base font size) */
     --aura-font-sans: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
     --aura-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    --aura-glass-alpha: 0.44;
-    --aura-blur: 20px;
+    --aura-glass-alpha: 0.66;
+    --aura-blur: 28px;
     --aura-avatar-size: 2.35em;
-    --aura-bubble-radius: 1.45em;
-    --aura-gap-y: 0.8em;
+    --aura-bubble-radius: 1.35em;
+    --aura-gap-y: 0.82em;
     --aura-text: #f8fafc;
     --aura-text-muted: rgba(226, 232, 240, 0.80);
 
@@ -173,10 +173,9 @@
     padding: 2px 4px;
   }
 
-  /* Hide legacy pointed bubble tails & username trailing colons */
+  /* Hide legacy template bubble tails & username trailing colons (we draw our own glass tail via ::after) */
   .event--message .tail,
   .event--message .bubble-tail,
-  .event--message .message::after,
   .event--message .username::after,
   .event--message .colon {
     display: none;
@@ -324,7 +323,7 @@
 
   .event--message .username .username-text,
   .event--message .username-text {
-    font-size: 0.90em;
+    font-size: 1.12em;
     font-weight: 700;
     letter-spacing: 0.015em;
     color: var(--event-username-text-0);
@@ -367,7 +366,7 @@
     color: #ffffff;
   }
 
-  /* Liquid Glass Capsule Bubble (always breaks onto the next line below username/medal) */
+  /* Liquid Glass Chat Bubble (always breaks onto the next line below username/medal, with curved tail) */
   .event--message .message,
   .event--message .bottom,
   .event--message .message-content {
@@ -377,8 +376,9 @@
     width: fit-content;
     max-width: 100%;
     margin-top: 0.32em;
-    padding: 0.52em 1.05em;
-    border-radius: var(--aura-bubble-radius);
+    margin-left: 0.36em;
+    padding: 0.54em 1.05em;
+    border-radius: var(--aura-bubble-radius) var(--aura-bubble-radius) var(--aura-bubble-radius) 0.48em;
     color: var(--text);
     font-size: 1.12em;
     font-weight: 600;
@@ -387,37 +387,65 @@
     overflow-wrap: anywhere;
     isolation: isolate;
 
-    /* Translucent frosted liquid glass body with plump optical meniscus luminosity */
+    /* Creamy frosted liquid glass body with soft milky haze + optical meniscus luminosity */
     background:
       radial-gradient(
-        ellipse 85% 65% at 18% 0%,
+        ellipse 90% 70% at 18% 0%,
         rgba(255, 255, 255, 0.24) 0%,
-        rgba(255, 255, 255, 0.04) 55%,
+        rgba(226, 240, 255, 0.09) 48%,
         transparent 100%
       ),
       linear-gradient(
-        152deg,
-        rgba(255, 255, 255, 0.22) 0%,
-        rgba(224, 242, 254, 0.08) 28%,
-        rgba(255, 255, 255, 0.02) 56%,
+        155deg,
+        rgba(236, 244, 255, 0.22) 0%,
+        rgba(210, 228, 252, 0.11) 34%,
+        rgba(148, 163, 184, 0.09) 68%,
         rgba(255, 255, 255, 0.16) 100%
       ),
       var(--bg);
-    backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.06) brightness(1.06);
-    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.06) brightness(1.06);
+    backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.08) brightness(1.04);
+    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.08) brightness(1.04);
 
-    /* Multi-layer optical refraction meniscus, soft inner glass thickness & elevation */
+    /* Multi-layer frosted inner depth, specular meniscus & floating elevation */
     box-shadow:
-      0 8px 26px rgba(0, 0, 0, 0.32),
-      0 2px 6px rgba(0, 0, 0, 0.20),
+      0 8px 26px rgba(0, 0, 0, 0.38),
+      0 2px 6px rgba(0, 0, 0, 0.24),
       0 0 20px var(--outer-glow),
+      inset 0 0 18px rgba(226, 240, 255, 0.08),
       inset 0 1.5px 1.5px rgba(255, 255, 255, 0.62),
-      inset 0 3px 8px rgba(255, 255, 255, 0.14),
-      inset 0 -2px 5px rgba(255, 255, 255, 0.18),
+      inset 0 3px 10px rgba(255, 255, 255, 0.15),
+      inset 0 -2px 6px rgba(255, 255, 255, 0.18),
       inset 2px 0.5px 4px var(--lip-left),
       inset -2px -0.5px 4px var(--lip-right);
 
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.44);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.46);
+  }
+
+  /* Curved liquid-glass speech bubble tail pointing toward the bottom-left avatar */
+  .event--message .message::after,
+  .event--message .bottom:not(:has(.message))::after,
+  .event--message .message-content::after {
+    content: '';
+    position: absolute;
+    right: calc(100% - 2px);
+    bottom: 0.04em;
+    width: 0.72em;
+    height: 0.76em;
+    pointer-events: none;
+    z-index: 1;
+    background:
+      linear-gradient(
+        160deg,
+        rgba(236, 244, 255, 0.24) 0%,
+        rgba(210, 228, 252, 0.12) 45%,
+        rgba(255, 255, 255, 0.30) 100%
+      ),
+      var(--bg);
+    backdrop-filter: blur(var(--aura-blur)) saturate(195%) brightness(1.04);
+    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(195%) brightness(1.04);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 20'%3E%3Cpath d='M18 0 C16.5 8.5 10.5 14.5 1 17.8 C0 18.2 0.2 19.6 1.4 19.7 C9 20.1 14.8 18.2 18 15.2 Z' fill='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 20'%3E%3Cpath d='M18 0 C16.5 8.5 10.5 14.5 1 17.8 C0 18.2 0.2 19.6 1.4 19.7 C9 20.1 14.8 18.2 18 15.2 Z' fill='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    filter: drop-shadow(-1px 1px 0px rgba(255, 255, 255, 0.44)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.32));
   }
 
   /* Avoid double-bubble when .bottom wraps .message */
@@ -425,6 +453,7 @@
     display: block;
     width: 100%;
     margin-top: 0;
+    margin-left: 0;
     padding: 0;
     background: transparent;
     backdrop-filter: none;
@@ -432,7 +461,8 @@
     box-shadow: none;
     border-radius: 0;
   }
-  .event--message .bottom:has(.message)::before {
+  .event--message .bottom:has(.message)::before,
+  .event--message .bottom:has(.message)::after {
     display: none;
   }
 
@@ -494,7 +524,7 @@
   /* Captain (舰长 - guard-level--3): Glacial Cyan-Aqua Liquid Glass */
   .event--message.guard-level--3 {
     --text: #f0f9ff;
-    --bg: rgba(12, 48, 74, 0.56);
+    --bg: rgba(14, 52, 82, 0.72);
     --rim-a: rgba(224, 242, 254, 0.84);
     --rim-b: rgba(56, 189, 248, 0.72);
     --rim-c: rgba(129, 140, 248, 0.48);
@@ -513,7 +543,7 @@
   /* Commander (提督 - guard-level--2): Royal Lavender-Amethyst Liquid Glass */
   .event--message.guard-level--2 {
     --text: #faf5ff;
-    --bg: rgba(46, 22, 76, 0.60);
+    --bg: rgba(48, 24, 80, 0.75);
     --rim-a: rgba(243, 232, 255, 0.86);
     --rim-b: rgba(192, 132, 252, 0.76);
     --rim-c: rgba(244, 114, 182, 0.58);
@@ -532,7 +562,7 @@
   /* Governor (总督 - guard-level--1): Imperial Rose-Gold Liquid Glass */
   .event--message.guard-level--1 {
     --text: #fffbeb;
-    --bg: rgba(74, 20, 42, 0.64);
+    --bg: rgba(78, 22, 46, 0.78);
     --rim-a: rgba(254, 243, 199, 0.90);
     --rim-b: rgba(251, 191, 36, 0.78);
     --rim-c: rgba(244, 114, 182, 0.70);
@@ -551,7 +581,7 @@
   /* Moderator / Room Admin (房管): Frosted Mint-Emerald Glass */
   .event--message.is-admin {
     --text: #ecfdf5;
-    --bg: rgba(12, 56, 52, 0.56);
+    --bg: rgba(14, 62, 56, 0.72);
     --rim-a: rgba(209, 250, 229, 0.82);
     --rim-b: rgba(52, 211, 153, 0.72);
     --rim-c: rgba(56, 189, 248, 0.52);
@@ -567,7 +597,7 @@
   /* Streamer / Owner (主播): Signature Gemini Aura Conic Rainbow Rim */
   .event--message.is-owner {
     --text: #ffffff;
-    --bg: rgba(12, 16, 26, 0.66);
+    --bg: rgba(16, 22, 36, 0.78);
     --outer-glow: rgba(139, 92, 246, 0.42);
   }
   .event--message.is-owner .username-text {
@@ -616,13 +646,13 @@
     background:
       linear-gradient(
         155deg,
-        rgba(255, 255, 255, 0.18) 0%,
-        rgba(255, 255, 255, 0.04) 48%,
-        rgba(255, 255, 255, 0.12) 100%
+        rgba(236, 244, 255, 0.22) 0%,
+        rgba(210, 228, 252, 0.10) 48%,
+        rgba(255, 255, 255, 0.16) 100%
       ),
-      rgba(16, 20, 34, 0.52);
-    backdrop-filter: blur(22px) saturate(195%) contrast(1.06) brightness(1.05);
-    -webkit-backdrop-filter: blur(22px) saturate(195%) contrast(1.06) brightness(1.05);
+      rgba(16, 22, 36, 0.72);
+    backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.08) brightness(1.04);
+    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.08) brightness(1.04);
     box-shadow:
       0 12px 30px rgba(0, 0, 0, 0.40),
       0 0 24px rgba(139, 92, 246, 0.34),
@@ -721,11 +751,11 @@
     background:
       linear-gradient(
         145deg,
-        rgba(255, 255, 255, 0.18) 0%,
-        rgba(56, 189, 248, 0.14) 40%,
-        rgba(192, 132, 252, 0.12) 100%
+        rgba(236, 244, 255, 0.22) 0%,
+        rgba(56, 189, 248, 0.18) 40%,
+        rgba(192, 132, 252, 0.16) 100%
       ),
-      rgba(14, 18, 28, 0.58);
+      rgba(16, 22, 36, 0.74);
     backdrop-filter: blur(var(--aura-blur)) saturate(185%);
     -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(185%);
     box-shadow:
@@ -888,11 +918,11 @@
     color: var(--event-system-text);
     text-align: center;
     background:
-      linear-gradient(165deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)),
-      rgba(12, 16, 26, 0.44);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    backdrop-filter: blur(14px) saturate(165%);
-    -webkit-backdrop-filter: blur(14px) saturate(165%);
+      linear-gradient(165deg, rgba(236, 244, 255, 0.20), rgba(210, 228, 252, 0.08)),
+      rgba(14, 20, 34, 0.64);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
     box-shadow:
       0 4px 12px rgba(0, 0, 0, 0.22),
       inset 0 1px 0 rgba(255, 255, 255, 0.36);
