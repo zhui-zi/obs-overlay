@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 10:50:00 AM GMT+8
-  @version      1.0.1
+  @updated      Dec 7, 2026, 10:52:00 AM GMT+8
+  @version      1.0.2
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -50,7 +50,7 @@
     --aura-blur: 20px;
     --aura-avatar-size: 38px;
     --aura-bubble-radius: 24px;
-    --aura-gap-y: 11px;
+    --aura-gap-y: 12px;
     --aura-text: #f8fafc;
     --aura-text-muted: rgba(226, 232, 240, 0.80);
 
@@ -84,7 +84,7 @@
   .main {
     display: flex;
     flex-direction: column;
-    gap: var(--aura-gap-y);
+    gap: 0;
     padding: 12px 10px 16px;
   }
 
@@ -120,9 +120,13 @@
   .event {
     position: relative;
     line-height: var(--event-line-height-base);
-    margin: 0;
+    margin: 0 0 var(--aura-gap-y) 0;
     box-sizing: border-box;
     transform-origin: left bottom;
+  }
+
+  .event:last-child {
+    margin-bottom: 0;
   }
 
   /* Opt-in compositor motion for recent items when reduced-motion is off */
