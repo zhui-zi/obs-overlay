@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 11:04:00 AM GMT+8
-  @version      1.0.5
+  @updated      Dec 7, 2026, 11:10:00 AM GMT+8
+  @version      1.0.6
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -173,9 +173,10 @@
     padding: 2px 4px;
   }
 
-  /* Hide legacy template bubble tails & username trailing colons (we draw our own glass tail via ::after) */
+  /* Hide legacy template bubble tails & username trailing colons */
   .event--message .tail,
   .event--message .bubble-tail,
+  .event--message .message::after,
   .event--message .username::after,
   .event--message .colon {
     display: none;
@@ -206,7 +207,8 @@
   .event--message:has(> .username):has(.message-content) > .avatar {
     position: absolute;
     left: 2px;
-    bottom: 4px;
+    top: 2px;
+    bottom: auto;
     margin: 0;
   }
 
@@ -249,8 +251,9 @@
   }
 
   .event--message .avatar {
-    align-self: flex-end;
-    margin-bottom: 2px;
+    align-self: flex-start;
+    margin-top: 2px;
+    margin-bottom: 0;
   }
 
   .event .avatar img {
@@ -366,7 +369,7 @@
     color: #ffffff;
   }
 
-  /* Liquid Glass Chat Bubble (always breaks onto the next line below username/medal, with curved tail) */
+  /* Seamless One-Piece Liquid Glass Speech Bubble (top-left sculpted beak pointing toward the top-left avatar) */
   .event--message .message,
   .event--message .bottom,
   .event--message .message-content {
@@ -375,10 +378,12 @@
     clear: both;
     width: fit-content;
     max-width: 100%;
-    margin-top: 0.32em;
-    margin-left: 0.36em;
+    margin-top: 0.34em;
+    margin-left: 0;
     padding: 0.54em 1.05em;
-    border-radius: var(--aura-bubble-radius) var(--aura-bubble-radius) var(--aura-bubble-radius) 0.48em;
+    border: none;
+    outline: none;
+    border-radius: 0.22em var(--aura-bubble-radius) var(--aura-bubble-radius) var(--aura-bubble-radius);
     color: var(--text);
     font-size: 1.12em;
     font-weight: 600;
@@ -390,9 +395,9 @@
     /* Creamy frosted liquid glass body with soft milky haze + optical meniscus luminosity */
     background:
       radial-gradient(
-        ellipse 90% 70% at 18% 0%,
-        rgba(255, 255, 255, 0.24) 0%,
-        rgba(226, 240, 255, 0.09) 48%,
+        ellipse 88% 72% at 10% 4%,
+        rgba(255, 255, 255, 0.26) 0%,
+        rgba(226, 240, 255, 0.10) 48%,
         transparent 100%
       ),
       linear-gradient(
@@ -419,33 +424,6 @@
       inset -2px -0.5px 4px var(--lip-right);
 
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.46);
-  }
-
-  /* Curved liquid-glass speech bubble tail pointing toward the bottom-left avatar */
-  .event--message .message::after,
-  .event--message .bottom:not(:has(.message))::after,
-  .event--message .message-content::after {
-    content: '';
-    position: absolute;
-    right: calc(100% - 2px);
-    bottom: 0.04em;
-    width: 0.72em;
-    height: 0.76em;
-    pointer-events: none;
-    z-index: 1;
-    background:
-      linear-gradient(
-        160deg,
-        rgba(236, 244, 255, 0.24) 0%,
-        rgba(210, 228, 252, 0.12) 45%,
-        rgba(255, 255, 255, 0.30) 100%
-      ),
-      var(--bg);
-    backdrop-filter: blur(var(--aura-blur)) saturate(195%) brightness(1.04);
-    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(195%) brightness(1.04);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 20'%3E%3Cpath d='M18 0 C16.5 8.5 10.5 14.5 1 17.8 C0 18.2 0.2 19.6 1.4 19.7 C9 20.1 14.8 18.2 18 15.2 Z' fill='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 20'%3E%3Cpath d='M18 0 C16.5 8.5 10.5 14.5 1 17.8 C0 18.2 0.2 19.6 1.4 19.7 C9 20.1 14.8 18.2 18 15.2 Z' fill='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-    filter: drop-shadow(-1px 1px 0px rgba(255, 255, 255, 0.44)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.32));
   }
 
   /* Avoid double-bubble when .bottom wraps .message */
@@ -638,8 +616,36 @@
   }
 
   /* ==================== SuperChat (醒目留言) ==================== */
+  /* Reset any native template border/outline on SC & inner wrappers to prevent double outer frames */
+  .event--superchat,
+  .event--superchat > *,
+  .event--superchat .card,
+  .event--superchat .inner,
+  .event--superchat .wrapper,
+  .event--superchat .top,
+  .event--superchat .content,
+  .event--superchat .bottom,
+  .event--superchat .message {
+    border: none;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .event--superchat::after,
+  .event--superchat .top::before,
+  .event--superchat .top::after,
+  .event--superchat .content::before,
+  .event--superchat .content::after,
+  .event--superchat .message::before,
+  .event--superchat .message::after {
+    display: none;
+  }
+
   .event--superchat.event-show-as--normal {
     position: relative;
+    border: none;
+    outline: none;
+    padding: 0;
     border-radius: var(--event-border-radius);
     overflow: hidden;
     isolation: isolate;
@@ -656,9 +662,7 @@
     box-shadow:
       0 12px 30px rgba(0, 0, 0, 0.40),
       0 0 24px rgba(139, 92, 246, 0.34),
-      0 0 42px rgba(244, 114, 182, 0.22),
-      inset 0 1.5px 1.5px rgba(255, 255, 255, 0.58),
-      inset 0 -2px 6px rgba(255, 255, 255, 0.18);
+      0 0 42px rgba(244, 114, 182, 0.22);
   }
 
   .event--superchat.event-show-as--normal::before {
@@ -691,6 +695,7 @@
     align-items: center;
     gap: 10px;
     padding: 10px 16px;
+    border-radius: 0;
     color: var(--event-superchat-top-text);
     background: linear-gradient(
       120deg,
@@ -698,7 +703,7 @@
       rgba(139, 92, 246, 0.38) 52%,
       rgba(244, 114, 182, 0.34) 100%
     );
-    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   }
 
   .event--superchat.event-show-as--normal .username-text {
@@ -723,6 +728,7 @@
   .event--superchat.event-show-as--normal .content,
   .event--superchat.event-show-as--normal .message {
     padding: 0.7em 1em 0.85em;
+    border-radius: 0;
     color: #ffffff;
     font-size: 1.12em;
     font-weight: 600;
@@ -734,6 +740,11 @@
       rgba(255, 255, 255, 0.08) 100%
     );
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.48);
+  }
+
+  .event--superchat.event-show-as--normal .content:has(.message) {
+    padding: 0;
+    background: transparent;
   }
 
   /* ==================== Gift Events (礼物) ==================== */
