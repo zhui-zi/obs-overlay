@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 3:15:00 AM GMT+8
-  @version      1.0.0
+  @updated      Dec 7, 2026, 10:50:00 AM GMT+8
+  @version      1.0.1
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -172,11 +172,60 @@
     padding: 2px 4px;
   }
 
-  /* Hide legacy pointed bubble tails to preserve pure iOS-style liquid capsule silhouette */
+  /* Hide legacy pointed bubble tails & username trailing colons */
   .event--message .tail,
   .event--message .bubble-tail,
-  .event--message .message::after {
+  .event--message .message::after,
+  .event--message .username::after,
+  .event--message .colon {
     display: none;
+  }
+
+  /* Flat-DOM fallback: when LAPLACE renders .avatar, .medal, .username, .message (or a wrapper around .message) as direct children of .event--message */
+  .event--message:has(> .message),
+  .event--message:has(> .message-content),
+  .event--message:has(> .username):has(.message),
+  .event--message:has(> .username):has(.message-content) {
+    display: block;
+    position: relative;
+    padding: 2px 4px 2px calc(var(--avatar-size, var(--aura-avatar-size)) + 14px);
+    min-height: calc(var(--avatar-size, var(--aura-avatar-size)) + 6px);
+  }
+
+  .event--message:has(> .message):not(:has(> .avatar)),
+  .event--message:has(> .message-content):not(:has(> .avatar)),
+  .event--message:has(> .username):has(.message):not(:has(> .avatar)),
+  .event--message:has(> .username):has(.message-content):not(:has(> .avatar)) {
+    padding-left: 4px;
+    min-height: 0;
+  }
+
+  .event--message:has(> .message) > .avatar,
+  .event--message:has(> .message-content) > .avatar,
+  .event--message:has(> .username):has(.message) > .avatar,
+  .event--message:has(> .username):has(.message-content) > .avatar {
+    position: absolute;
+    left: 2px;
+    bottom: 4px;
+    margin: 0;
+  }
+
+  .event--message:has(> .message) > .medal,
+  .event--message:has(> .message-content) > .medal,
+  .event--message:has(> .username):has(.message) > .medal,
+  .event--message:has(> .username):has(.message-content) > .medal {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0 6px 0 4px;
+  }
+
+  .event--message:has(> .message) > .username,
+  .event--message:has(> .message-content) > .username,
+  .event--message:has(> .username):has(.message) > .username,
+  .event--message:has(> .username):has(.message-content) > .username {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0 6px 0 0;
   }
 
   /* Floating circular glass-halo avatar (anchored beside the capsule bubble) */
@@ -187,6 +236,7 @@
     min-width: var(--avatar-size, var(--aura-avatar-size));
     border-radius: 50%;
     overflow: hidden;
+    object-fit: cover;
     flex-shrink: 0;
     margin: 0;
     padding: 0;
@@ -211,17 +261,29 @@
     object-fit: cover;
   }
 
-  /* Content column next to avatar */
+  /* Content column next to avatar (also covers any LAPLACE intermediate wrapper around .username + .message) */
   .event--message .content,
   .event--message .content-container,
-  .event--message .message-body {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
+  .event--message .message-body,
+  .event--message :is(div, span, p, section):has(> .message),
+  .event--message :is(div, span, p, section):has(> .message-content),
+  .event--message :is(div, span, p, section):has(> .username):has(.message),
+  .event--message :is(div, span, p, section):has(> .username):has(.message-content) {
+    display: block;
     min-width: 0;
-    max-width: calc(100% - var(--avatar-size, 38px) - 10px);
+    max-width: 100%;
     flex: 1 1 auto;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  /* Ensure any wrapper between .username and .message breaks onto a fresh line cleanly */
+  .event--message .username ~ :has(.message),
+  .event--message .username ~ :has(.message-content) {
+    display: block;
+    width: 100%;
     background: transparent;
     border: none;
     box-shadow: none;
@@ -237,7 +299,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin: 0 0 1px 4px;
+    margin: 0 0 5px 4px;
     padding: 0;
     line-height: 1.2;
   }
@@ -245,10 +307,18 @@
   .event--message .username {
     display: inline-flex;
     align-items: center;
+    vertical-align: middle;
     gap: 4px;
-    margin: 0;
+    margin: 0 6px 0 0;
     padding: 0;
     background: transparent;
+  }
+
+  .event--message .top .username,
+  .event--message .author .username,
+  .event--message .user-info .username,
+  .event--message .header .username {
+    margin: 0;
   }
 
   .event--message .username .username-text,
@@ -296,14 +366,16 @@
     color: #ffffff;
   }
 
-  /* Liquid Glass Capsule Bubble (core signature element) */
+  /* Liquid Glass Capsule Bubble (always breaks onto the next line below username/medal) */
   .event--message .message,
   .event--message .bottom,
   .event--message .message-content {
     position: relative;
-    display: inline-block;
+    display: block;
+    clear: both;
     width: fit-content;
     max-width: 100%;
+    margin-top: 5px;
     padding: 9px 17px;
     border-radius: var(--aura-bubble-radius);
     color: var(--text);
@@ -349,7 +421,9 @@
 
   /* Avoid double-bubble when .bottom wraps .message */
   .event--message .bottom:has(.message) {
-    display: flex;
+    display: block;
+    width: 100%;
+    margin-top: 0;
     padding: 0;
     background: transparent;
     backdrop-filter: none;
