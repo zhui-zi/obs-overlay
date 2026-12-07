@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 10:55:00 AM GMT+8
-  @version      1.0.3
+  @updated      Dec 7, 2026, 10:58:00 AM GMT+8
+  @version      1.0.4
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -31,7 +31,7 @@
   /* ==================== Design Tokens & LAPLACE Global Variables ==================== */
   :root {
     /* LAPLACE Chat standard custom properties */
-    --event-border-radius: 22px;
+    --event-border-radius: 1.35em;
     --event-line-height-base: 1.38;
     --event-system-text: rgba(226, 232, 240, 0.86);
     --event-username-text-0: #cbd5e1;
@@ -43,15 +43,14 @@
     --event-toast-bg-2: rgba(54, 28, 92, 0.62);
     --event-toast-bg-3: rgba(14, 54, 86, 0.62);
 
-    /* Gemini Aura Liquid Glass adjustable tokens (override in @layer custom-css) */
+    /* Gemini Aura Liquid Glass adjustable tokens (all em-based to scale with LAPLACE base font size) */
     --aura-font-sans: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
     --aura-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    --aura-font-size: 18px;
     --aura-glass-alpha: 0.44;
     --aura-blur: 20px;
-    --aura-avatar-size: 44px;
-    --aura-bubble-radius: 26px;
-    --aura-gap-y: 14px;
+    --aura-avatar-size: 2.35em;
+    --aura-bubble-radius: 1.45em;
+    --aura-gap-y: 0.8em;
     --aura-text: #f8fafc;
     --aura-text-muted: rgba(226, 232, 240, 0.80);
 
@@ -118,9 +117,9 @@
   }
 
   /* ==================== Shared Event Row Reset ==================== */
+  /* Intentionally omit font-size on .event so LAPLACE Chat's Base Font Size slider always takes effect */
   .event {
     position: relative;
-    font-size: var(--aura-font-size);
     line-height: var(--event-line-height-base);
     margin: 0 0 var(--aura-gap-y) 0;
     box-sizing: border-box;
@@ -190,8 +189,8 @@
   .event--message:has(> .username):has(.message-content) {
     display: block;
     position: relative;
-    padding: 2px 4px 2px calc(var(--avatar-size, var(--aura-avatar-size)) + 14px);
-    min-height: calc(var(--avatar-size, var(--aura-avatar-size)) + 6px);
+    padding: 0.12em 0.25em 0.12em calc(var(--avatar-size, var(--aura-avatar-size)) + 0.8em);
+    min-height: calc(var(--avatar-size, var(--aura-avatar-size)) + 0.35em);
   }
 
   .event--message:has(> .message):not(:has(> .avatar)),
@@ -325,7 +324,7 @@
 
   .event--message .username .username-text,
   .event--message .username-text {
-    font-size: 0.88em;
+    font-size: 0.90em;
     font-weight: 700;
     letter-spacing: 0.015em;
     color: var(--event-username-text-0);
@@ -338,10 +337,10 @@
   .event .medal {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 8px;
+    gap: 0.3em;
+    padding: 0.14em 0.52em;
     border-radius: 999px;
-    font-size: 0.78em;
+    font-size: 0.80em;
     font-weight: 700;
     line-height: 1.25;
     color: #f8fafc;
@@ -377,11 +376,11 @@
     clear: both;
     width: fit-content;
     max-width: 100%;
-    margin-top: 5px;
-    padding: 10px 19px;
+    margin-top: 0.32em;
+    padding: 0.52em 1.05em;
     border-radius: var(--aura-bubble-radius);
     color: var(--text);
-    font-size: 1.06em;
+    font-size: 1.12em;
     font-weight: 600;
     letter-spacing: 0.01em;
     word-break: break-word;
@@ -693,9 +692,9 @@
 
   .event--superchat.event-show-as--normal .content,
   .event--superchat.event-show-as--normal .message {
-    padding: 12px 18px 15px;
+    padding: 0.7em 1em 0.85em;
     color: #ffffff;
-    font-size: 1.06em;
+    font-size: 1.12em;
     font-weight: 600;
     line-height: 1.45;
     background: linear-gradient(
@@ -882,9 +881,9 @@
     align-self: center;
     width: fit-content;
     max-width: 92%;
-    padding: 5px 15px;
+    padding: 0.28em 0.9em;
     border-radius: 999px;
-    font-size: 0.84em;
+    font-size: 0.88em;
     font-weight: 600;
     color: var(--event-system-text);
     text-align: center;
