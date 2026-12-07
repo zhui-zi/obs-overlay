@@ -2,8 +2,8 @@
   @title        Gemini Aura Liquid Glass
   @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
   @author       keita
-  @updated      Dec 7, 2026, 10:52:00 AM GMT+8
-  @version      1.0.2
+  @updated      Dec 7, 2026, 10:55:00 AM GMT+8
+  @version      1.0.3
   @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
   @features     dark-mode
 */
@@ -46,11 +46,12 @@
     /* Gemini Aura Liquid Glass adjustable tokens (override in @layer custom-css) */
     --aura-font-sans: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
     --aura-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --aura-font-size: 18px;
     --aura-glass-alpha: 0.44;
     --aura-blur: 20px;
-    --aura-avatar-size: 38px;
-    --aura-bubble-radius: 24px;
-    --aura-gap-y: 12px;
+    --aura-avatar-size: 44px;
+    --aura-bubble-radius: 26px;
+    --aura-gap-y: 14px;
     --aura-text: #f8fafc;
     --aura-text-muted: rgba(226, 232, 240, 0.80);
 
@@ -119,6 +120,7 @@
   /* ==================== Shared Event Row Reset ==================== */
   .event {
     position: relative;
+    font-size: var(--aura-font-size);
     line-height: var(--event-line-height-base);
     margin: 0 0 var(--aura-gap-y) 0;
     box-sizing: border-box;
@@ -323,7 +325,7 @@
 
   .event--message .username .username-text,
   .event--message .username-text {
-    font-size: 0.82em;
+    font-size: 0.88em;
     font-weight: 700;
     letter-spacing: 0.015em;
     color: var(--event-username-text-0);
@@ -336,10 +338,10 @@
   .event .medal {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px 7px;
+    gap: 5px;
+    padding: 2px 8px;
     border-radius: 999px;
-    font-size: 0.72em;
+    font-size: 0.78em;
     font-weight: 700;
     line-height: 1.25;
     color: #f8fafc;
@@ -376,10 +378,10 @@
     width: fit-content;
     max-width: 100%;
     margin-top: 5px;
-    padding: 9px 17px;
+    padding: 10px 19px;
     border-radius: var(--aura-bubble-radius);
     color: var(--text);
-    font-size: 0.98em;
+    font-size: 1.06em;
     font-weight: 600;
     letter-spacing: 0.01em;
     word-break: break-word;
@@ -691,9 +693,9 @@
 
   .event--superchat.event-show-as--normal .content,
   .event--superchat.event-show-as--normal .message {
-    padding: 12px 16px 14px;
+    padding: 12px 18px 15px;
     color: #ffffff;
-    font-size: 1em;
+    font-size: 1.06em;
     font-weight: 600;
     line-height: 1.45;
     background: linear-gradient(
@@ -880,9 +882,9 @@
     align-self: center;
     width: fit-content;
     max-width: 92%;
-    padding: 4px 14px;
+    padding: 5px 15px;
     border-radius: 999px;
-    font-size: 0.78em;
+    font-size: 0.84em;
     font-weight: 600;
     color: var(--event-system-text);
     text-align: center;
