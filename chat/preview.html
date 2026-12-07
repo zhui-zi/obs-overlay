@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gemini Aura Liquid Glass — LAPLACE Chat Remote Template Preview</title>
+  <link rel="stylesheet" href="gemini-aura-glass.css">
+  <style>
+    @layer template {
+      /* Minimal baseline mimicking LAPLACE Chat default template layer */
+      body {
+        margin: 0;
+        font-size: 16px;
+      }
+      .event {
+        list-style: none;
+      }
+    }
+
+    /* Preview workbench chrome (isolated from LAPLACE remote-css layer) */
+    :root {
+      --stage-bg:
+        radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.34) 0%, transparent 45%),
+        radial-gradient(circle at 84% 26%, rgba(168, 85, 247, 0.32) 0%, transparent 48%),
+        radial-gradient(circle at 52% 88%, rgba(244, 114, 182, 0.28) 0%, transparent 52%),
+        linear-gradient(145deg, #0b1020 0%, #111827 48%, #090d16 100%);
+    }
+
+    body.preview-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 28px 20px;
+      background: #070a12;
+      color: #f8fafc;
+      font-family: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', sans-serif;
+    }
+
+    .toolbar {
+      width: min(920px, 100%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    .toolbar-title {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .toolbar-title h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #7dd3fc, #c4b5fd, #f9a8d4);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .toolbar-title p {
+      margin: 0;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(125, 211, 252, 0.6);
+    }
+
+    .btn.active {
+      background: linear-gradient(120deg, rgba(56, 189, 248, 0.34), rgba(168, 85, 247, 0.34));
+      border-color: rgba(196, 181, 253, 0.72);
+    }
+
+    .btn-primary {
+      background: linear-gradient(120deg, #38bdf8, #8b5cf6, #ec4899);
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #ffffff;
+    }
+
+    .url-box {
+      width: min(920px, 100%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(125, 211, 252, 0.26);
+    }
+
+    .url-box code {
+      flex: 1;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      color: #bae6fd;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .stage-frame {
+      position: relative;
+      width: 402px; /* Matches obs-overlay Full Mode 402px left sidebar */
+      min-height: 680px;
+      border-radius: 26px;
+      overflow: hidden;
+      background: var(--stage-bg);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.58),
+        0 0 40px rgba(139, 92, 246, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .stage-frame.bg-ocean {
+      background:
+        radial-gradient(ellipse 80% 40% at 30% 18%, rgba(255, 255, 255, 0.78) 0%, transparent 62%),
+        radial-gradient(ellipse 70% 50% at 76% 45%, rgba(94, 234, 212, 0.72) 0%, transparent 66%),
+        radial-gradient(ellipse 90% 45% at 50% 85%, rgba(226, 206, 185, 0.75) 0%, transparent 70%),
+        linear-gradient(175deg, #d7f3f2 0%, #6ec5c6 38%, #8bd6ce 68%, #ded4c8 100%);
+    }
+
+    .stage-frame.bg-cyber {
+      background:
+        radial-gradient(circle at 20% 25%, rgba(236, 72, 153, 0.45) 0%, transparent 50%),
+        radial-gradient(circle at 80% 35%, rgba(56, 189, 248, 0.46) 0%, transparent 50%),
+        radial-gradient(circle at 48% 82%, rgba(251, 191, 36, 0.32) 0%, transparent 52%),
+        linear-gradient(155deg, #120924 0%, #1a103c 48%, #091326 100%);
+    }
+
+    /* Compact thumbnail capture mode (?thumb=1 -> 480x384 exact LAPLACE 240x192@2x) */
+    body.thumb-mode {
+      padding: 0;
+      margin: 0;
+      min-height: 384px;
+      width: 480px;
+      height: 384px;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    body.thumb-mode .toolbar,
+    body.thumb-mode .url-box {
+      display: none;
+    }
+
+    body.thumb-mode .stage-frame {
+      width: 480px;
+      height: 384px;
+      min-height: 384px;
+      border-radius: 0;
+      border: none;
+      box-shadow: none;
+      justify-content: center;
+    }
+
+    body.thumb-mode .event-list {
+      gap: 8px;
+      padding: 14px 18px;
+    }
+
+    body.thumb-mode .thumb-hide {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="preview-page in-obs can-motion">
+  <div class="toolbar">
+    <div class="toolbar-title">
+      <h1>Gemini Aura Liquid Glass — LAPLACE Chat 远程模板</h1>
+      <p>适配 LAPLACE Chat 远程模板规范（@layer remote-css），匹配 4K Overlay 液态玻璃胶囊质感与 402px 侧边栏宽度</p>
+    </div>
+    <div class="toolbar-actions">
+      <button class="btn active" data-bg="dark">暗夜流光</button>
+      <button class="btn" data-bg="ocean">浅色海浪</button>
+      <button class="btn" data-bg="cyber">赛博霓虹</button>
+      <button class="btn btn-primary" id="btnSendDemo">发送测试弹幕</button>
+    </div>
+  </div>
+
+  <div class="url-box">
+    <code id="remoteUrl">https://obs-overlay.keita.cc/chat/gemini-aura-glass.css</code>
+    <button class="btn" id="btnCopyUrl">复制远程模板链接</button>
+  </div>
+
+  <div class="stage-frame" id="stageFrame">
+    <div class="event-list" id="chatList">
+      <div class="event event--system thumb-hide">16:15 · 已连接到直播间</div>
+
+      <div class="event event--message">
+        <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g1' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23818cf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g1)'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%23fff' opacity='.92'/%3E%3Cpath d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='%23fff' opacity='.92'/%3E%3C/svg%3E"></div>
+        <div class="content">
+          <div class="top">
+            <span class="medal"><span class="medal-name">追子</span><span class="medal-level">14</span></span>
+            <span class="username"><span class="username-text">星野清风</span></span>
+          </div>
+          <div class="message">液态玻璃气泡胶囊质感拉满了！</div>
+        </div>
+      </div>
+
+      <div class="event event--message guard-level--3">
+        <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g2' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230ea5e9'/%3E%3Cstop offset='1' stop-color='%232dd4bf'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g2)'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%23e0f2fe'/%3E%3Cpath d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='%23e0f2fe'/%3E%3C/svg%3E"></div>
+        <div class="content">
+          <div class="top">
+            <span class="medal"><span class="medal-name">舰长</span><span class="medal-level">24</span></span>
+            <span class="username"><span class="username-text">海盐苏打</span></span>
+          </div>
+          <div class="message">美爆了，和顶部 HUD 风格完全统一</div>
+        </div>
+      </div>
+
+      <div class="event event--message is-owner">
+        <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g3' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='.5' stop-color='%23a78bfa'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g3)'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='26' font-weight='800' fill='%23fff' font-family='sans-serif'%3EK%3C/text%3E%3C/svg%3E"></div>
+        <div class="content">
+          <div class="top">
+            <span class="medal"><span class="medal-name">主播</span><span class="medal-level">UP</span></span>
+            <span class="username"><span class="username-text">keita.cc</span></span>
+          </div>
+          <div class="message">欢迎来到直播间，今晚继续打黑神话！</div>
+        </div>
+      </div>
+
+      <div class="event event--message guard-level--2 thumb-hide">
+        <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g4' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23a855f7'/%3E%3Cstop offset='1' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g4)'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%23faf5ff'/%3E%3Cpath d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='%23faf5ff'/%3E%3C/svg%3E"></div>
+        <div class="content">
+          <div class="top">
+            <span class="medal"><span class="medal-name">提督</span><span class="medal-level">31</span></span>
+            <span class="username"><span class="username-text">紫罗兰星尘</span></span>
+          </div>
+          <div class="message">边缘高光和棱镜色散太通透了</div>
+        </div>
+      </div>
+
+      <div class="event event--gift event-show-as--normal event-size--highlight thumb-hide">
+        <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f59e0b'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='28'%3E%E2%9C%A8%3C/text%3E%3C/svg%3E"></div>
+        <span class="username"><span class="username-text">月光骑士</span></span>
+        <span>投喂了 星河礼盒</span>
+        <span class="gift-count">×5</span>
+      </div>
+
+      <div class="event event--superchat event-show-as--normal">
+        <div class="top">
+          <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g5' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23fbbf24'/%3E%3Cstop offset='1' stop-color='%23f43f5e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g5)'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%23fffbeb'/%3E%3Cpath d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='%23fffbeb'/%3E%3C/svg%3E"></div>
+          <span class="username"><span class="username-text">极光旅人</span></span>
+          <span class="price">¥50</span>
+        </div>
+        <div class="content">远程模板直接加载太方便了，液态玻璃氛围绝配！</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('thumb') === '1') {
+      document.body.classList.add('thumb-mode');
+      document.body.classList.remove('can-motion');
+    }
+
+    const stage = document.getElementById('stageFrame');
+    if (params.get('bg') === 'ocean') stage.classList.add('bg-ocean');
+    if (params.get('bg') === 'cyber') stage.classList.add('bg-cyber');
+    document.querySelectorAll('[data-bg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-bg]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        stage.classList.remove('bg-ocean', 'bg-cyber');
+        if (btn.dataset.bg === 'ocean') stage.classList.add('bg-ocean');
+        if (btn.dataset.bg === 'cyber') stage.classList.add('bg-cyber');
+      });
+    });
+
+    document.getElementById('btnCopyUrl').addEventListener('click', async (e) => {
+      const url = document.getElementById('remoteUrl').textContent.trim();
+      try {
+        await navigator.clipboard.writeText(url);
+        e.target.textContent = '已复制 ✓';
+        setTimeout(() => (e.target.textContent = '复制远程模板链接'), 1800);
+      } catch {
+        e.target.textContent = '请手动复制';
+      }
+    });
+
+    const demoSamples = [
+      { cls: '', name: '晴空微雨', medal: '追子', lv: '18', text: '快用起来吧！' },
+      { cls: 'guard-level--3', name: '北极星', medal: '舰长', lv: '26', text: '这个折射光边太舒服了' },
+      { cls: 'guard-level--1', name: '赤焰总督', medal: '总督', lv: '36', text: '总督流光玫瑰金液态玻璃登场' },
+      { cls: 'is-admin', name: '夜巡房管', medal: '房管', lv: '22', text: '直播间秩序良好，大家理性发言~' }
+    ];
+    let sampleIdx = 0;
+
+    document.getElementById('btnSendDemo').addEventListener('click', () => {
+      const s = demoSamples[sampleIdx++ % demoSamples.length];
+      const list = document.getElementById('chatList');
+      const el = document.createElement('div');
+      el.className = `event event--message ${s.cls} is-entering`.trim();
+      el.innerHTML = `
+        <div class="avatar"><img alt="avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2338bdf8'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%23fff'/%3E%3Cpath d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='%23fff'/%3E%3C/svg%3E"></div>
+        <div class="content">
+          <div class="top">
+            <span class="medal"><span class="medal-name">${s.medal}</span><span class="medal-level">${s.lv}</span></span>
+            <span class="username"><span class="username-text">${s.name}</span></span>
+          </div>
+          <div class="message">${s.text}</div>
+        </div>
+      `;
+      list.appendChild(el);
+      while (list.children.length > 8) list.removeChild(list.firstElementChild);
+    });
+  </script>
+</body>
+</html>

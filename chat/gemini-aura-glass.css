@@ -1,0 +1,831 @@
+/*
+  @title        Gemini Aura Liquid Glass
+  @description  Obsidian liquid-glass capsule chat bubbles matching Gemini Aura 4K OBS Overlay, featuring curved optical specular rims, prismatic refraction bevels, floating circular avatars, and tiered guard/SC/gift styling.
+  @author       keita
+  @updated      Dec 7, 2026, 3:15:00 AM GMT+8
+  @version      1.0.0
+  @thumbnail    https://obs-overlay.keita.cc/chat/thumbnail.png
+  @features     dark-mode
+*/
+
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@500;700;800&family=Noto+Sans+SC:wght@500;700;800&family=JetBrains+Mono:wght@600;700&display=swap');
+
+@font-face {
+  font-family: 'LXGW 975 Yuan SC';
+  src: local('LXGW 975 Yuan SC 500W'),
+       local('LXGW975YuanSC-500W'),
+       local('LXGW 975 Yuan SC'),
+       url('https://obs-overlay.keita.cc/fonts/LXGW975YuanSC-500W.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@property --aura-rainbow-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@layer remote-css {
+  /* ==================== Design Tokens & LAPLACE Global Variables ==================== */
+  :root {
+    /* LAPLACE Chat standard custom properties */
+    --event-border-radius: 22px;
+    --event-line-height-base: 1.38;
+    --event-system-text: rgba(226, 232, 240, 0.86);
+    --event-username-text-0: #cbd5e1;
+    --event-username-text-1: #fde68a;
+    --event-username-text-2: #e9d5ff;
+    --event-username-text-3: #bae6fd;
+    --event-superchat-top-text: #ffffff;
+    --event-toast-bg-1: rgba(88, 22, 52, 0.62);
+    --event-toast-bg-2: rgba(54, 28, 92, 0.62);
+    --event-toast-bg-3: rgba(14, 54, 86, 0.62);
+
+    /* Gemini Aura Liquid Glass adjustable tokens (override in @layer custom-css) */
+    --aura-font-sans: 'LXGW 975 Yuan SC', 'Google Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    --aura-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --aura-glass-alpha: 0.44;
+    --aura-blur: 20px;
+    --aura-avatar-size: 38px;
+    --aura-bubble-radius: 24px;
+    --aura-gap-y: 11px;
+    --aura-text: #f8fafc;
+    --aura-text-muted: rgba(226, 232, 240, 0.80);
+
+    /* Optical rim & dispersion palette (matches obs-overlay style.css) */
+    --aura-cyan: rgba(125, 211, 252, 0.52);
+    --aura-lavender: rgba(192, 132, 252, 0.44);
+    --aura-rose: rgba(244, 114, 182, 0.42);
+    --aura-amber: rgba(251, 191, 36, 0.55);
+
+    /* Physics-based spring curve for capsule entrance (transform only) */
+    --aura-spring-easing: linear(
+      0, 0.012 1.2%, 0.048 2.5%, 0.195 5.6%, 0.562 12.2%, 0.858 19.1%,
+      1.018 25.8%, 1.072 31.8%, 1.064 38.4%, 1.028 47.6%, 0.999 58.2%,
+      0.992 68.8%, 1.001 84.5%, 1
+    );
+  }
+
+  /* ==================== Base Canvas & Container ==================== */
+  html,
+  body {
+    background: transparent;
+    font-family: var(--aura-font-sans);
+    color: var(--aura-text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .event-list,
+  .events,
+  .laplace-chat-container,
+  .main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aura-gap-y);
+    padding: 12px 10px 16px;
+  }
+
+  /* ==================== Keyframes ==================== */
+  @keyframes aura-bubble-transform {
+    from {
+      transform: translate3d(0, 14px, 0) scale(0.94);
+    }
+    to {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes aura-bubble-opacity {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes aura-rainbow-spin {
+    0% {
+      --aura-rainbow-angle: 0deg;
+    }
+    100% {
+      --aura-rainbow-angle: 360deg;
+    }
+  }
+
+  /* ==================== Shared Event Row Reset ==================== */
+  .event {
+    position: relative;
+    line-height: var(--event-line-height-base);
+    margin: 0;
+    box-sizing: border-box;
+    transform-origin: left bottom;
+  }
+
+  /* Opt-in compositor motion for recent items when reduced-motion is off */
+  @media (prefers-reduced-motion: no-preference) {
+    .can-motion .event:nth-last-child(-n + 3),
+    .event.is-entering {
+      animation:
+        aura-bubble-transform 0.52s var(--aura-spring-easing) both,
+        aura-bubble-opacity 0.24s ease-out both;
+    }
+  }
+
+  @supports not (animation-timing-function: linear(0, 1)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .can-motion .event:nth-last-child(-n + 3),
+      .event.is-entering {
+        animation:
+          aura-bubble-transform 0.36s cubic-bezier(0.22, 1, 0.36, 1) both,
+          aura-bubble-opacity 0.22s ease-out both;
+      }
+    }
+  }
+
+  .reduced-motion .event {
+    animation: none;
+  }
+
+  /* ==================== Standard Chat Message (Liquid Glass Capsule) ==================== */
+  .event--message {
+    --avatar-size: var(--aura-avatar-size);
+    --text: var(--aura-text);
+    --bg: rgba(14, 18, 28, var(--aura-glass-alpha));
+    --rim-a: rgba(255, 255, 255, 0.66);
+    --rim-b: var(--aura-cyan);
+    --rim-c: var(--aura-lavender);
+    --rim-d: rgba(255, 255, 255, 0.44);
+    --lip-left: rgba(125, 211, 252, 0.28);
+    --lip-right: rgba(244, 114, 182, 0.22);
+    --outer-glow: rgba(96, 165, 250, 0.16);
+
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px;
+  }
+
+  /* Hide legacy pointed bubble tails to preserve pure iOS-style liquid capsule silhouette */
+  .event--message .tail,
+  .event--message .bubble-tail,
+  .event--message .message::after {
+    display: none;
+  }
+
+  /* Floating circular glass-halo avatar (anchored beside the capsule bubble) */
+  .event .avatar {
+    position: relative;
+    width: var(--avatar-size, var(--aura-avatar-size));
+    height: var(--avatar-size, var(--aura-avatar-size));
+    min-width: var(--avatar-size, var(--aura-avatar-size));
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    border: 1.5px solid rgba(255, 255, 255, 0.56);
+    background: rgba(15, 23, 42, 0.55);
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.34),
+      0 0 14px var(--outer-glow, rgba(125, 211, 252, 0.24)),
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.62);
+  }
+
+  .event--message .avatar {
+    align-self: flex-end;
+    margin-bottom: 2px;
+  }
+
+  .event .avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  /* Content column next to avatar */
+  .event--message .content,
+  .event--message .content-container,
+  .event--message .message-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    min-width: 0;
+    max-width: calc(100% - var(--avatar-size, 38px) - 10px);
+    flex: 1 1 auto;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  /* Author header row (medal + username) */
+  .event--message .top,
+  .event--message .author,
+  .event--message .user-info,
+  .event--message .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 1px 4px;
+    padding: 0;
+    line-height: 1.2;
+  }
+
+  .event--message .username {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .event--message .username .username-text,
+  .event--message .username-text {
+    font-size: 0.82em;
+    font-weight: 700;
+    letter-spacing: 0.015em;
+    color: var(--event-username-text-0);
+    text-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.78),
+      0 0 10px rgba(10, 13, 18, 0.65);
+  }
+
+  /* Sleek frosted fan medal micro-pill (matches overlay category badges) */
+  .event .medal {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.72em;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #f8fafc;
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03)),
+      rgba(15, 23, 42, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(10px) saturate(160%);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.26),
+      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    vertical-align: middle;
+  }
+
+  .event .medal .medal-level,
+  .event .medal-level {
+    font-family: var(--aura-font-mono);
+    font-size: 0.92em;
+    font-weight: 700;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+
+  /* Liquid Glass Capsule Bubble (core signature element) */
+  .event--message .message,
+  .event--message .bottom,
+  .event--message .message-content {
+    position: relative;
+    display: inline-block;
+    width: fit-content;
+    max-width: 100%;
+    padding: 9px 17px;
+    border-radius: var(--aura-bubble-radius);
+    color: var(--text);
+    font-size: 0.98em;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    isolation: isolate;
+
+    /* Translucent frosted liquid glass body with plump optical meniscus luminosity */
+    background:
+      radial-gradient(
+        ellipse 85% 65% at 18% 0%,
+        rgba(255, 255, 255, 0.24) 0%,
+        rgba(255, 255, 255, 0.04) 55%,
+        transparent 100%
+      ),
+      linear-gradient(
+        152deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(224, 242, 254, 0.08) 28%,
+        rgba(255, 255, 255, 0.02) 56%,
+        rgba(255, 255, 255, 0.16) 100%
+      ),
+      var(--bg);
+    backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.06) brightness(1.06);
+    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(195%) contrast(1.06) brightness(1.06);
+
+    /* Multi-layer optical refraction meniscus, soft inner glass thickness & elevation */
+    box-shadow:
+      0 8px 26px rgba(0, 0, 0, 0.32),
+      0 2px 6px rgba(0, 0, 0, 0.20),
+      0 0 20px var(--outer-glow),
+      inset 0 1.5px 1.5px rgba(255, 255, 255, 0.62),
+      inset 0 3px 8px rgba(255, 255, 255, 0.14),
+      inset 0 -2px 5px rgba(255, 255, 255, 0.18),
+      inset 2px 0.5px 4px var(--lip-left),
+      inset -2px -0.5px 4px var(--lip-right);
+
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.44);
+  }
+
+  /* Avoid double-bubble when .bottom wraps .message */
+  .event--message .bottom:has(.message) {
+    display: flex;
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .event--message .bottom:has(.message)::before {
+    display: none;
+  }
+
+  /* Curved specular diagonal rim via mask-composite ring */
+  .event--message .message::before,
+  .event--message .bottom:not(:has(.message))::before,
+  .event--message .message-content::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.25px;
+    background: linear-gradient(
+      142deg,
+      var(--rim-a) 0%,
+      var(--rim-b) 28%,
+      rgba(255, 255, 255, 0.14) 52%,
+      var(--rim-c) 76%,
+      var(--rim-d) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Reply quote block inside message */
+  .event--message .reply {
+    display: block;
+    margin-bottom: 5px;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.84em;
+    color: var(--aura-text-muted);
+    background: rgba(255, 255, 255, 0.08);
+    border-left: 2px solid rgba(125, 211, 252, 0.72);
+  }
+
+  /* Emoticons & stickers */
+  .event .emoticon,
+  .event .emote,
+  .event img.emoticon {
+    display: inline-block;
+    vertical-align: middle;
+    max-height: 2.4em;
+    width: auto;
+    margin: -2px 2px;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+  }
+
+  /* ==================== Guard & Role Liquid Glass Tiers ==================== */
+
+  /* Captain (舰长 - guard-level--3): Glacial Cyan-Aqua Liquid Glass */
+  .event--message.guard-level--3 {
+    --text: #f0f9ff;
+    --bg: rgba(12, 48, 74, 0.56);
+    --rim-a: rgba(224, 242, 254, 0.84);
+    --rim-b: rgba(56, 189, 248, 0.72);
+    --rim-c: rgba(129, 140, 248, 0.48);
+    --rim-d: rgba(186, 230, 253, 0.62);
+    --lip-left: rgba(56, 189, 248, 0.42);
+    --lip-right: rgba(165, 243, 252, 0.30);
+    --outer-glow: rgba(56, 189, 248, 0.28);
+  }
+  .event--message.guard-level--3 .username-text {
+    color: var(--event-username-text-3);
+  }
+  .event--message.guard-level--3 .avatar {
+    border-color: rgba(125, 211, 252, 0.78);
+  }
+
+  /* Commander (提督 - guard-level--2): Royal Lavender-Amethyst Liquid Glass */
+  .event--message.guard-level--2 {
+    --text: #faf5ff;
+    --bg: rgba(46, 22, 76, 0.60);
+    --rim-a: rgba(243, 232, 255, 0.86);
+    --rim-b: rgba(192, 132, 252, 0.76);
+    --rim-c: rgba(244, 114, 182, 0.58);
+    --rim-d: rgba(216, 180, 254, 0.64);
+    --lip-left: rgba(192, 132, 252, 0.44);
+    --lip-right: rgba(244, 114, 182, 0.34);
+    --outer-glow: rgba(168, 85, 247, 0.32);
+  }
+  .event--message.guard-level--2 .username-text {
+    color: var(--event-username-text-2);
+  }
+  .event--message.guard-level--2 .avatar {
+    border-color: rgba(216, 180, 254, 0.82);
+  }
+
+  /* Governor (总督 - guard-level--1): Imperial Rose-Gold Liquid Glass */
+  .event--message.guard-level--1 {
+    --text: #fffbeb;
+    --bg: rgba(74, 20, 42, 0.64);
+    --rim-a: rgba(254, 243, 199, 0.90);
+    --rim-b: rgba(251, 191, 36, 0.78);
+    --rim-c: rgba(244, 114, 182, 0.70);
+    --rim-d: rgba(253, 230, 138, 0.68);
+    --lip-left: rgba(251, 191, 36, 0.45);
+    --lip-right: rgba(251, 113, 133, 0.40);
+    --outer-glow: rgba(244, 114, 182, 0.36);
+  }
+  .event--message.guard-level--1 .username-text {
+    color: var(--event-username-text-1);
+  }
+  .event--message.guard-level--1 .avatar {
+    border-color: rgba(253, 224, 71, 0.86);
+  }
+
+  /* Moderator / Room Admin (房管): Frosted Mint-Emerald Glass */
+  .event--message.is-admin {
+    --text: #ecfdf5;
+    --bg: rgba(12, 56, 52, 0.56);
+    --rim-a: rgba(209, 250, 229, 0.82);
+    --rim-b: rgba(52, 211, 153, 0.72);
+    --rim-c: rgba(56, 189, 248, 0.52);
+    --rim-d: rgba(167, 243, 208, 0.60);
+    --lip-left: rgba(52, 211, 153, 0.38);
+    --lip-right: rgba(56, 189, 248, 0.28);
+    --outer-glow: rgba(16, 185, 129, 0.26);
+  }
+  .event--message.is-admin .username-text {
+    color: #6ee7b7;
+  }
+
+  /* Streamer / Owner (主播): Signature Gemini Aura Conic Rainbow Rim */
+  .event--message.is-owner {
+    --text: #ffffff;
+    --bg: rgba(12, 16, 26, 0.66);
+    --outer-glow: rgba(139, 92, 246, 0.42);
+  }
+  .event--message.is-owner .username-text {
+    background: linear-gradient(90deg, #7dd3fc 0%, #c4b5fd 50%, #f9a8d4 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.72));
+  }
+  .event--message.is-owner .avatar {
+    border-color: rgba(196, 181, 253, 0.92);
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.42),
+      0 0 14px rgba(139, 92, 246, 0.52),
+      0 0 24px rgba(56, 189, 248, 0.34);
+  }
+  .event--message.is-owner .message::before,
+  .event--message.is-owner .bottom:not(:has(.message))::before,
+  .event--message.is-owner .message-content::before {
+    padding: 1.75px;
+    background: conic-gradient(
+      from var(--aura-rainbow-angle),
+      #38bdf8 0deg,
+      #818cf8 90deg,
+      #c084fc 165deg,
+      #f472b6 240deg,
+      #fbbf24 305deg,
+      #38bdf8 360deg
+    );
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .event--message.is-owner .message::before,
+    .event--message.is-owner .bottom:not(:has(.message))::before,
+    .event--message.is-owner .message-content::before {
+      animation: aura-rainbow-spin 8s linear infinite;
+    }
+  }
+
+  /* ==================== SuperChat (醒目留言) ==================== */
+  .event--superchat.event-show-as--normal {
+    position: relative;
+    border-radius: var(--event-border-radius);
+    overflow: hidden;
+    isolation: isolate;
+    background:
+      linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.18) 0%,
+        rgba(255, 255, 255, 0.04) 48%,
+        rgba(255, 255, 255, 0.12) 100%
+      ),
+      rgba(16, 20, 34, 0.52);
+    backdrop-filter: blur(22px) saturate(195%) contrast(1.06) brightness(1.05);
+    -webkit-backdrop-filter: blur(22px) saturate(195%) contrast(1.06) brightness(1.05);
+    box-shadow:
+      0 12px 30px rgba(0, 0, 0, 0.40),
+      0 0 24px rgba(139, 92, 246, 0.34),
+      0 0 42px rgba(244, 114, 182, 0.22),
+      inset 0 1.5px 1.5px rgba(255, 255, 255, 0.58),
+      inset 0 -2px 6px rgba(255, 255, 255, 0.18);
+  }
+
+  .event--superchat.event-show-as--normal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.80) 0%,
+      rgba(125, 211, 252, 0.72) 28%,
+      rgba(192, 132, 252, 0.72) 60%,
+      rgba(251, 191, 36, 0.78) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .event--superchat.event-show-as--normal .top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    color: var(--event-superchat-top-text);
+    background: linear-gradient(
+      120deg,
+      rgba(56, 189, 248, 0.34) 0%,
+      rgba(139, 92, 246, 0.38) 52%,
+      rgba(244, 114, 182, 0.34) 100%
+    );
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  .event--superchat.event-show-as--normal .username-text {
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  .event--superchat.event-show-as--normal .price {
+    margin-left: auto;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-family: var(--aura-font-mono);
+    font-size: 0.88em;
+    font-weight: 700;
+    color: #fffbeb;
+    background: rgba(15, 23, 42, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  }
+
+  .event--superchat.event-show-as--normal .content,
+  .event--superchat.event-show-as--normal .message {
+    padding: 12px 16px 14px;
+    color: #ffffff;
+    font-size: 1em;
+    font-weight: 600;
+    line-height: 1.45;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(125, 211, 252, 0.04) 55%,
+      rgba(255, 255, 255, 0.08) 100%
+    );
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.48);
+  }
+
+  /* ==================== Gift Events (礼物) ==================== */
+  .event--gift.event-show-as--normal {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 16px;
+    border-radius: 999px;
+    color: #f8fafc;
+    isolation: isolate;
+    background:
+      linear-gradient(
+        145deg,
+        rgba(255, 255, 255, 0.18) 0%,
+        rgba(56, 189, 248, 0.14) 40%,
+        rgba(192, 132, 252, 0.12) 100%
+      ),
+      rgba(14, 18, 28, 0.58);
+    backdrop-filter: blur(var(--aura-blur)) saturate(185%);
+    -webkit-backdrop-filter: blur(var(--aura-blur)) saturate(185%);
+    box-shadow:
+      0 8px 22px rgba(0, 0, 0, 0.32),
+      0 0 16px rgba(96, 165, 250, 0.22),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.46),
+      inset 0 -1px 2px rgba(255, 255, 255, 0.16);
+  }
+
+  .event--gift.event-show-as--normal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.25px;
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(125, 211, 252, 0.58) 45%,
+      rgba(244, 114, 182, 0.52) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .event--gift.event-show-as--normal.event-size--highlight {
+    border-radius: var(--event-border-radius);
+    padding: 10px 18px;
+    background:
+      linear-gradient(
+        135deg,
+        rgba(251, 191, 36, 0.26) 0%,
+        rgba(244, 114, 182, 0.24) 50%,
+        rgba(139, 92, 246, 0.26) 100%
+      ),
+      rgba(16, 18, 30, 0.66);
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, 0.40),
+      0 0 24px rgba(251, 191, 36, 0.30),
+      0 0 36px rgba(244, 114, 182, 0.24),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.56);
+  }
+
+  .event--gift .username-text {
+    font-weight: 800;
+    color: #bae6fd;
+  }
+
+  .event--gift .price,
+  .event--gift .gift-count {
+    font-family: var(--aura-font-mono);
+    font-weight: 700;
+    color: #fde68a;
+  }
+
+  /* ==================== Guard / Fleet Toast (大航海开通/续费) ==================== */
+  .event--toast.event-show-as--normal {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 18px;
+    border-radius: var(--event-border-radius);
+    color: #ffffff;
+    isolation: isolate;
+    background:
+      linear-gradient(
+        140deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0.05) 45%,
+        rgba(255, 255, 255, 0.14) 100%
+      ),
+      var(--event-toast-bg-3);
+    backdrop-filter: blur(22px) saturate(190%);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.42),
+      0 0 24px rgba(56, 189, 248, 0.34),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
+      inset 0 -1.5px 2px rgba(255, 255, 255, 0.20);
+  }
+
+  .event--toast.event-show-as--normal.guard-level--2 {
+    background:
+      linear-gradient(140deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 48%, rgba(255, 255, 255, 0.14) 100%),
+      var(--event-toast-bg-2);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.42),
+      0 0 26px rgba(192, 132, 252, 0.38),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.58);
+  }
+
+  .event--toast.event-show-as--normal.guard-level--1 {
+    background:
+      linear-gradient(140deg, rgba(254, 243, 199, 0.28) 0%, rgba(255, 255, 255, 0.06) 48%, rgba(244, 114, 182, 0.20) 100%),
+      var(--event-toast-bg-1);
+    box-shadow:
+      0 12px 30px rgba(0, 0, 0, 0.44),
+      0 0 28px rgba(251, 191, 36, 0.40),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.64);
+  }
+
+  .event--toast.event-show-as--normal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.85) 0%,
+      rgba(125, 211, 252, 0.72) 45%,
+      rgba(251, 191, 36, 0.72) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* ==================== Sticky Top Pills (置顶条) ==================== */
+  .event.event-show-as--sticky {
+    border-radius: 999px;
+    padding: 4px 12px;
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04)),
+      rgba(12, 16, 26, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    box-shadow:
+      0 6px 16px rgba(0, 0, 0, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  }
+
+  /* ==================== System / Enter / Like / Follow Micro-Pills ==================== */
+  .event--system,
+  .event--enter,
+  .event--like,
+  .event--follow {
+    align-self: center;
+    width: fit-content;
+    max-width: 92%;
+    padding: 4px 14px;
+    border-radius: 999px;
+    font-size: 0.78em;
+    font-weight: 600;
+    color: var(--event-system-text);
+    text-align: center;
+    background:
+      linear-gradient(165deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)),
+      rgba(12, 16, 26, 0.44);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    backdrop-filter: blur(14px) saturate(165%);
+    -webkit-backdrop-filter: blur(14px) saturate(165%);
+    box-shadow:
+      0 4px 12px rgba(0, 0, 0, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+
+  .event--follow {
+    color: #fbcfe8;
+    border-color: rgba(244, 114, 182, 0.42);
+  }
+}

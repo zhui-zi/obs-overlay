@@ -7,8 +7,8 @@
 ## Key Highlights
 
 * **Dual-Mode Dynamic Architecture**
-  * **Lightweight Mode (`lite` / `light`)**: Suspended top capsule HUD (`1960px × 88px` idle; expands smoothly to `2360px × 88px` when music is playing). Minimal, distraction-free, and ideal for full-screen gameplay without window borders.
-  * **Full Stage Mode (`full`)**: Scaled 4K Game Viewport Frame (`3388px × 1906px`, strict 16:9, ~88.2% 4K scale) paired with a right-aligned broadcast bottom dock (`104px` height, `860px` idle / `740px` music-active notice marquee, `640px` unified music bay, bold `40px` typography, and `70px` studio rolling master clock). Consistent `50px` margins align the top canvas edge, right canvas edge, gap above the dock, and bottom canvas edge.
+  * **Lightweight Mode (`lite` / `light`)**: Suspended top capsule HUD (`1960px × 88px` idle; expands smoothly to `2500px × 88px` when music is playing). Minimal, distraction-free, and ideal for full-screen gameplay without window borders.
+  * **Full Stage Mode (`full`)**: Scaled 4K Game Viewport Frame (`3388px × 1906px`, strict 16:9, ~88.2% 4K scale) paired with a right-aligned broadcast bottom dock (`104px` height, `860px` idle / `640px` music-active notice marquee, `800px` unified music bay, bold `40px` typography, and `70px` studio rolling master clock). Consistent `50px` margins align the top canvas edge, right canvas edge, gap above the dock, and bottom canvas edge.
 
 * **Unified Single-Bar Liquid Glass Styling**
   * Clean single-bar chassis with subtle theme-tinted `1.5px` glowing vertical hairline dividers separating bays (no nested translucent inner boxes).
@@ -73,8 +73,8 @@
 | **Left Sidebar Margin** | `402px` width (`0px` to `402px`) | Dedicated zone for webcam, VTuber avatar model, or chat box |
 | **Bottom Margin Zone** | `204px` height (`1956px` to `2160px`) | Houses the right-aligned dock; bottom-left stays clean |
 | **Bottom Dock Bar** | Height `104px`, docked at `bottom: 50px; right: 50px;` | Visually centered vertically with `50px` margins above and below |
-| **Notice Marquee** | Width `860px` (idle) / `740px` (music active), Font `40px` | Bold `40px` typography across domain, game title, and notices |
-| **Unified Music Bay** | Width `640px` (auto-collapses to `0px` when idle) | `[🎵 音乐]` badge + spinning vinyl cover + song/lyrics + 6-band VU |
+| **Notice Marquee** | Width `860px` (idle) / `640px` (music active), Font `40px` | Bold `40px` typography across domain, game title, and notices |
+| **Unified Music Bay** | Width `800px` (auto-collapses to `0px` when idle) | `[🎵 音乐]` badge + spinning vinyl cover + wide song/lyrics + 6-band VU |
 | **Clock Roller** | Height `76px`, Font `70px` | Studio master clock with rolling digit physics |
 
 ---
@@ -82,7 +82,7 @@
 ### 2. Lightweight Mode (`mode-light` / `mode-lite`)
 
 * **Position**: Suspended top-center at `top: 28px; left: 50%; transform: translateX(-50%);`.
-* **Dimensions**: `1960px × 88px` idle; expands smoothly to `2360px × 88px` when music is active (Unified Music Bay `560px`).
+* **Dimensions**: `1960px × 88px` idle; expands smoothly to `2500px × 88px` when music is active (Unified Music Bay `700px`).
 * **Bay Order**: `Domain | Music (Badge + Cover + Song/Lyrics + 6-Band VU) | Game | Notice | Clock`.
 * **Best For**: Full-screen immersion games (FPS, AAA open-world titles, esports) without window borders.
 
@@ -259,6 +259,35 @@ Because OBS Browser Sources render into an isolated offscreen texture, CSS `back
    * `chromatic_dispersion` (default `14px`): Prism RGB channel separation along the curved rim.
    * `blur_radius` (default `7px`): Frosted glass blur inside the interior (curved rim stays optically crisp).
    * `glass_saturation` (`1.42`), `edge_specular` (`0.22`), `liquid_ripple` (`2.4`).
+
+---
+
+## LAPLACE Chat Remote Template (Liquid Glass)
+
+This repository includes a matching **LAPLACE Chat** remote CSS template ([`chat/gemini-aura-glass.css`](chat/gemini-aura-glass.css)) built to the [`laplace.live/chat/templates`](https://laplace.live/chat/templates) Remote Template specification (`@layer remote-css`, metadata header, `480×384` preview thumbnail, and CORS headers via [`_headers`](_headers)).
+
+* **Remote Template URL (Cloudflare Pages)**: `https://obs-overlay.keita.cc/chat/gemini-aura-glass.css`
+* **Interactive Preview**: `https://obs-overlay.keita.cc/chat/preview.html`
+* **Design & Features**:
+  * Floating pill-capsule Liquid Glass chat bubbles with curved specular meniscus highlights, diagonal prismatic refraction rims, and anchored circular glass-halo avatars.
+  * Sized cleanly for the `402px` left sidebar in Full Stage Mode while scaling to any OBS Browser Source width.
+  * Distinct Liquid Glass tiers for Captain (`guard-level--3`, glacial cyan), Commander (`guard-level--2`, amethyst lavender), Governor (`guard-level--1`, imperial rose-gold), Moderator (`is-admin`, mint glass), and Streamer (`is-owner`, animated Gemini Conic Rainbow Rim).
+  * Styled two-zone Liquid Glass SuperChats, Gift pills, Guard Toasts, Sticky pills, and centered System/Enter micro-pills, plus `linear()` spring entrance animations respecting `prefers-reduced-motion` and `.reduced-motion`.
+* **Usage in LAPLACE Chat**:
+  1. Open LAPLACE Chat configurator -> **Template / Remote Template** (`远程模版`).
+  2. Paste `https://obs-overlay.keita.cc/chat/gemini-aura-glass.css`.
+  3. Optionally fine-tune tokens inside LAPLACE's **Custom CSS** (`@layer custom-css`):
+
+```css
+@layer custom-css {
+  :root {
+    --aura-glass-alpha: 0.44;    /* 0.25 (brighter crystal) ~ 0.65 (deeper obsidian) */
+    --aura-blur: 20px;           /* Frosted glass blur radius */
+    --aura-bubble-radius: 24px;  /* Capsule corner radius */
+    --aura-avatar-size: 38px;    /* Circular avatar diameter */
+  }
+}
+```
 
 ---
 

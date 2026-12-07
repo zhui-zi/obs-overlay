@@ -2272,13 +2272,13 @@ body:not(.mode-full) .overlay-container {
 }
 
 body:not(.mode-full).music-active .overlay-container {
-  width: 2360px;
+  width: 2500px;
   transition: width 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0s, background-color 0.25s ease;
 }
 
 /* Unified Music Section: 2-phase liquid curtain (never squashes inner content, zero display:none snap) */
 .music-panel {
-  --music-w: 560px;
+  --music-w: 700px;
   flex: 0 0 0px;
   width: 0px;
   max-width: 0px;
@@ -2789,7 +2789,7 @@ body.mode-full.music-active .notice-panel {
 }
 
 body.mode-full .music-panel {
-  --music-w: 640px;
+  --music-w: 800px;
   order: 4;
   height: 88px;
 }
@@ -2872,13 +2872,13 @@ body.mode-full .music-lyric-trans {
 
 /* Rebalance Notice & Game widths inside the unified 3388px Bottom Dock Bar while Music is playing */
 body.mode-full.music-active .notice-panel {
-  width: 740px;
-  max-width: 740px;
-  flex: 0 1 740px;
+  width: 640px;
+  max-width: 640px;
+  flex: 0 1 640px;
 }
 
 body.mode-full.music-active .game-panel {
-  max-width: 820px;
+  max-width: 760px;
 }
 
 @media (prefers-reduced-motion: reduce) {
